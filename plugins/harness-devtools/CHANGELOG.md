@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-31
+
 ### Added
 
 - `app-upgrade`：替要公開下載的 macOS App 設計更新程序。先看現在由誰更新，沒有機制時主動提出，記下決定，加上機制，再實際更新一次測試（#122）。
