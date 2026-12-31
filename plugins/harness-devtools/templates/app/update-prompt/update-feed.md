@@ -2,7 +2,7 @@
 
 用「更新提示」範本的 App（決定檔的 `update_prompt` 是 `true`）才需要。已安裝的 App 每天讀這份清單，所以**每一次發布都要附上**：漏掉一次，所有人就查不到更新。
 
-App 用自己的更新機制時，照那個機制的說明，不用這一頁。
+App 用自己的更新機制時，照那個機制的說明，不用這一頁。原本就用 Sparkle、`Info.plist` 沒有 `SURequireSignedFeed` 的 App，產生與發布清單照它原本的做法，這裡只用「建置與簽章」和組建編號的檢查。
 
 這一頁配合 `/harness-devtools:app-deploy` 用。`WORK`、標籤與確認發布的規則都照它；下面每一節開頭寫明取代它的哪一步。
 
@@ -19,7 +19,7 @@ App 用自己的更新機制時，照那個機制的說明，不用這一頁。
 
 `releases/latest` 不包含搶先版（prerelease），所以搶先版不會推給一般使用者。
 
-用第一種之後，repo 又多了別的產品時，網址不能換，改成固定誰是 latest：這個 App 的發行版本不加 `--latest=false`，其他產品一律要加。
+用第一種之後，repo 又多了別的產品時，網址不能換，改成固定誰是 latest：這個 App 的發行版本不加 `--latest=false`，其他產品一律要加。`one-release.sh` 與 `cli-deploy` 會把自己發布的標成 latest，用它們的產品要放到別的 repo。
 
 ## 發布之前
 
@@ -55,7 +55,7 @@ mkdir "$WORK/release" && ditto "$WORK/export/<名稱>.app" "$WORK/release/<名�
 
 - `codesign --verify --deep --strict --all-architectures <App>` 通過。
 - 有沙盒的 App，`codesign -d --entitlements - <App>` 看得到沙盒與兩個 `mach-lookup` 名稱。
-- **簽章身分和上一版相同。** App 只認更新用的金鑰，開發者憑證換了它也會接受，但使用者給過的系統權限會失效。下載上一版、解壓縮到新的資料夾，用它的條件核對新版，不符就停下：
+- **簽章身分和上一版相同。** App 只認更新用的金鑰，開發者憑證換了它也會接受，但使用者給過的系統權限會失效。下載上一版、解壓縮到新的資料夾，用它的條件核對新版，不符就停下。第一次發布沒有上一版，測試用的 Bundle ID 一定不符，這兩種不做：
 
   ```bash
   codesign --display -r- <上一版 App> 2>/dev/null | sed -n 's/^designated => //p' > "$WORK/requirement"

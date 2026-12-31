@@ -72,7 +72,7 @@ app_tools decisions set --catalog "$CATALOG" --project-dir <根目錄> --platfor
 
 建置成功不代表能更新。在暫存資料夾做，不碰已安裝的那一份：
 
-1. 照 [建置與簽章](../../templates/app/update-prompt/update-feed.md#建置與簽章) 做兩次，`CURRENT_PROJECT_VERSION` 一次是 1、一次是 2，再讀兩份的 `CFBundleVersion` 確認真的不同。要用 Developer ID 簽，臨時簽章和正式發布的條件不同。小的那份複製一份備用，步驟 4 要用。Bundle ID 改成測試用的，例如後面加 `.updatetest`；沿用原本的，會讀寫這個 App 真正的資料，換簽章時 macOS 也會跳出授權視窗。
+1. 照 [建置與簽章](../../templates/app/update-prompt/update-feed.md#建置與簽章) 做兩次，每次用各自的 `WORK`，不比對上一版的簽章身分。`CURRENT_PROJECT_VERSION` 一次是 1、一次是 2，再讀兩份的 `CFBundleVersion` 確認真的不同。要用 Developer ID 簽，臨時簽章和正式發布的條件不同。小的那份複製一份備用，步驟 4 要用。Bundle ID 改成測試用的，例如後面加 `.updatetest`；沿用原本的，會讀寫這個 App 真正的資料，換簽章時 macOS 也會跳出授權視窗。
 2. 把大的那份壓成 ZIP，照 [產生清單](../../templates/app/update-prompt/update-feed.md#產生清單) 做，`--download-url-prefix` 寫 `http://127.0.0.1:<埠>/`。在那個資料夾執行 `python3 -I -m http.server <埠> --bind 127.0.0.1`。
 3. 開啟小的那份：`open -n <App> --args -SUFeedURL http://127.0.0.1:<埠>/appcast.xml`，請使用者按「檢查更新…」並安裝。確認重新打開的是新版，`finishWork` 的事有做完。
 4. **試一次必須拒絕的**：改掉清單裡的一個字，開備用的那一份檢查一次。要顯示錯誤，App 沒有變，還能開啟。
