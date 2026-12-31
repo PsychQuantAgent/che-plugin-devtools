@@ -1,4 +1,0 @@
-module AppTools {
-header "AppTools-Swift.h"
-export *
-}
