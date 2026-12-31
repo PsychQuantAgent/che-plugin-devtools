@@ -55,7 +55,7 @@ mkdir "$WORK/release" && ditto "$WORK/export/<名稱>.app" "$WORK/release/<名�
 
 - `codesign --verify --deep --strict --all-architectures <App>` 通過。
 - 有沙盒的 App，`codesign -d --entitlements - <App>` 看得到沙盒與兩個 `mach-lookup` 名稱。
-- **簽章身分和上一版相同。** App 只認更新用的金鑰，開發者憑證換了它也會接受，但使用者給過的系統權限會失效。下載上一版、解壓縮到新的資料夾，用它的條件核對新版，不符就停下。第一次發布沒有上一版，測試用的 Bundle ID 一定不符，這兩種不做：
+- **簽章身分和上一版相同。** App 只認更新用的金鑰，換成別的開發者團隊簽的它也會接受，但使用者給過的系統權限會失效。下載上一版、解壓縮到新的資料夾，用它的條件核對新版，不符就停下。第一次發布沒有上一版，測試用的 Bundle ID 一定不符，這兩種不做：
 
   ```bash
   codesign --display -r- <上一版 App> 2>/dev/null | sed -n 's/^designated => //p' > "$WORK/requirement"
