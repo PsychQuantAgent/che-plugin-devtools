@@ -86,6 +86,7 @@ struct TemplatesTests {
         #expect(settings["SUAllowsPackageUpdates"] as? Bool == false)
     }
 
+    // spectra-scenario: app-templates / Type check
     @Test func launchAtLoginCompilesForMacOS14() throws {
         let result = try swiftc(["-typecheck", "-warnings-as-errors", "-target", "arm64-apple-macos14.0", "-parse-as-library",
                                  "LoginItem.swift", "LaunchAtLoginToggle.swift"], in: launchAtLogin)

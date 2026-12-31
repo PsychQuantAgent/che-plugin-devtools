@@ -136,6 +136,7 @@ struct CheckTests {
         #expect(try status(of: "launch_at_login", in: result) == expected)
     }
 
+    // spectra-scenario: app-decisions / iOS-only app
     @Test func launchAtLoginDoesNotApplyToIOS() throws {
         let sandbox = try Sandbox()
         try sandbox.file("app-decisions.json", #"{"distribution":{"value":[],"reason":"自己用","decided":"2026-12-24"}}"#)
