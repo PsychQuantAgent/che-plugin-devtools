@@ -57,7 +57,7 @@ app_tools decisions check --catalog "$CATALOG" --project-dir <根目錄> --platf
 
 - 新 App 加問：名稱（英文字母與數字，字母開頭）、要顯示的名稱、Bundle ID、平台（iOS、macOS，或兩者）。使用者說過的不重問。
 - 每一題照 `question` 問，再依 `guidance` 與這個 App 的用途給一個建議，附上原因。
-- 只適用某個平台的題目，註明「選了該平台才需要回答」。
+- 只適用某個平台的題目，註明「選了該平台才需要回答」。有 `requires` 的題目看另一題的答案，註明「選了哪一項才需要回答」，最後寫入：另一題的答案不符時不必寫，`set` 也會拒絕。
 
 等使用者回答。他沒有回答的題目維持未決定，不要用建議的答案代填。
 
@@ -97,7 +97,7 @@ app_tools decisions verify --catalog "$CATALOG" --project-dir <根目錄> --plat
 
 結束碼 5 代表不一致，依輸出處理：
 
-- **決定要，程式沒有**：讀 [範本說明](../../templates/app/launch-at-login/README.md)，列出要加的檔案，以及要改哪一個設定畫面。使用者同意後才加，並維持說明裡「必須維持的行為」。
+- **決定要，程式沒有**：`update_prompt` 用 `/harness-devtools:app-upgrade` 加，這裡不加；它需要發布的位置與簽章金鑰，可以晚一點做，但要在第一次發布之前。其他題目讀 [範本說明](../../templates/app/launch-at-login/README.md)，列出要加的檔案，以及要改哪一個設定畫面。使用者同意後才加，並維持說明裡「必須維持的行為」。
 - **決定不要，程式卻有**：指出檔案，問使用者要改決定還是移除功能，不自己刪。
 
 結束碼 1 代表還有題目沒決定，列在回報裡。
@@ -113,4 +113,4 @@ xcodebuild build -quiet -project <名稱>.xcodeproj -scheme <名稱> \
 
 建置失敗就先修好，不要回報成功。
 
-最後回報：App 的位置、記錄了哪些決定、哪些還沒決定、哪些平台建置通過。提供「登入時開啟」時，另外說明範本說明裡的實機檢查還沒做。
+最後回報：App 的位置、記錄了哪些決定、哪些還沒決定、哪些平台建置通過。提供「登入時開啟」時，另外說明範本說明裡的實機檢查還沒做。`update_prompt` 是 `true` 而還沒加上時，寫明下一步是 `/harness-devtools:app-upgrade`，要在第一次發布之前做。

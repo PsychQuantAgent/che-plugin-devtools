@@ -1,0 +1,18 @@
+# 更新提示的專案設定，由 project.yml 的 include 引入。只作用在 macOS。
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: {{SPARKLE_VERSION}}
+targets:
+  {{NAME}}:
+    dependencies:
+      - package: Sparkle
+        destinationFilters: [macOS]
+    settings:
+      base:
+        UPDATE_FEED_URL: {{FEED_URL}}
+        UPDATE_PUBLIC_KEY: {{PUBLIC_KEY}}
+        "INFOPLIST_FILE[sdk=macosx*]": Update-Info.plist
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Update.entitlements
+        # 同時支援 iOS 的 target 預設只找 iOS 的位置，macOS 版會一開啟就結束。
+        "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "$(inherited) @executable_path/../Frameworks"

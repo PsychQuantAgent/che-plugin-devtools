@@ -15,9 +15,11 @@ struct Catalog {
         let template: String?
         /// Source text that shows the feature is present.
         let codeEvidence: [String]?
+        /// The question is asked only when the answer to a list question holds this value.
+        let requires: Requirement?
 
         enum CodingKeys: String, CodingKey {
-            case key, platforms, type, question, guidance, choices, template
+            case key, platforms, type, question, guidance, choices, template, requires
             case codeEvidence = "code_evidence"
         }
 
@@ -43,6 +45,13 @@ struct Catalog {
         }
     }
 
+    struct Requirement: Decodable {
+        let key: String
+        let value: String
+
+        var json: [String: String] { ["key": key, "value": value] }
+    }
+
     struct Choice: Decodable {
         let value: String
         let label: String
@@ -65,6 +74,11 @@ struct Catalog {
         for question in questions {
             guard !question.platforms.isEmpty, (question.type == .list) == (question.choices?.isEmpty == false) else {
                 throw CommandFailure(.usage, "題目 \(question.key) 要有平台；list 要有 choices，boolean 不能有。")
+            }
+            if let requires = question.requires {
+                guard self.question(requires.key)?.choices?.contains(where: { $0.value == requires.value }) == true else {
+                    throw CommandFailure(.usage, "題目 \(question.key) 的 requires 要指向一個 list 題目，以及它有的選項。")
+                }
             }
         }
     }

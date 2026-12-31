@@ -3,6 +3,7 @@ import Testing
 @testable import AppTools
 
 private let distribution = #""distribution":{"value":["github-release"],"reason":"給別人下載","decided":"2026-12-24"}"#
+private let updatePrompt = #""update_prompt":{"value":false,"reason":"由外掛更新","decided":"2026-12-31"}"#
 
 private func decisions(_ command: String, in sandbox: Sandbox, _ platforms: String = "macOS", _ more: String...) -> CommandResult {
     AppToolsCommand.run(["decisions", command, "--catalog", catalogFile.filePath,
@@ -11,14 +12,18 @@ private func decisions(_ command: String, in sandbox: Sandbox, _ platforms: Stri
 
 private func find(_ url: URL) -> CommandResult { AppToolsCommand.run(["decisions", "find", "--from", url.filePath]) }
 
-private func status(of key: String, in result: CommandResult) throws -> String? {
+private func entry(_ key: String, in result: CommandResult) throws -> [String: Any]? {
     let entries = try json(result.output)["decisions"] as? [[String: Any]]
-    return entries?.first { $0["key"] as? String == key }?["status"] as? String
+    return entries?.first { $0["key"] as? String == key }
+}
+
+private func status(of key: String, in result: CommandResult) throws -> String? {
+    try entry(key, in: result)?["status"] as? String
 }
 
 @Suite("題目目錄")
 struct CatalogTests {
-    @Test func bothQuestionsAreDefined() throws {
+    @Test func everyQuestionIsDefined() throws {
         let catalog = try Catalog(contentsOf: catalogFile)
         let launch = try #require(catalog.question("launch_at_login"))
         #expect(launch.platforms == [.macOS])
@@ -26,6 +31,11 @@ struct CatalogTests {
         let distribution = try #require(catalog.question("distribution"))
         #expect(distribution.platforms == [.iOS, .macOS])
         #expect(distribution.choices?.map(\.value) == ["testflight", "github-release"])
+        let update = try #require(catalog.question("update_prompt"))
+        #expect(update.platforms == [.macOS])
+        #expect(update.type == .boolean)
+        #expect(update.requires?.key == "distribution")
+        #expect(update.requires?.value == "github-release")
         #expect(catalog.questions.allSatisfy { !$0.question.isEmpty && !$0.guidance.isEmpty })
     }
 
@@ -34,7 +44,11 @@ struct CatalogTests {
         #"{"questions":[]}"#,
         #"{"questions":[{"key":"a","platforms":["macOS"],"type":"list","question":"q","guidance":"g"}]}"#,
         #"{"questions":[{"key":"a","platforms":[],"type":"boolean","question":"q","guidance":"g"}]}"#,
-        #"{"questions":[{"key":"a","platforms":["macOS"],"type":"boolean","question":"q","guidance":"g"},{"key":"a","platforms":["macOS"],"type":"boolean","question":"q","guidance":"g"}]}"#
+        #"{"questions":[{"key":"a","platforms":["macOS"],"type":"boolean","question":"q","guidance":"g"},{"key":"a","platforms":["macOS"],"type":"boolean","question":"q","guidance":"g"}]}"#,
+        // `requires` has to name a list question and one of its values.
+        #"{"questions":[{"key":"a","platforms":["macOS"],"type":"boolean","question":"q","guidance":"g","requires":{"key":"missing","value":"x"}}]}"#,
+        #"{"questions":[{"key":"a","platforms":["macOS"],"type":"boolean","question":"q","guidance":"g","requires":{"key":"b","value":"x"}},{"key":"b","platforms":["macOS"],"type":"boolean","question":"q","guidance":"g"}]}"#,
+        #"{"questions":[{"key":"a","platforms":["macOS"],"type":"boolean","question":"q","guidance":"g","requires":{"key":"b","value":"y"}},{"key":"b","platforms":["macOS"],"type":"list","question":"q","guidance":"g","choices":[{"value":"x","label":"x","platforms":["macOS"]}]}]}"#
     ])
     func invalidCatalogIsAUsageError(text: String) throws {
         let sandbox = try Sandbox()
@@ -107,8 +121,8 @@ struct CheckTests {
     @Test(arguments: [
         (nil, "undecided", ToolStatus.incomplete),
         ("{\(distribution)}", "undecided", .incomplete),
-        (#"{"launch_at_login":{"value":false,"reason":"用完就關","decided":"2026-12-24"},\#(distribution)}"#, "decided", .ok),
-        (#"{"launch_at_login":{"value":true,"reason":"常駐","decided":"2026-12-24"},\#(distribution)}"#, "decided", .ok)
+        (#"{"launch_at_login":{"value":false,"reason":"用完就關","decided":"2026-12-24"},\#(distribution),\#(updatePrompt)}"#, "decided", .ok),
+        (#"{"launch_at_login":{"value":true,"reason":"常駐","decided":"2026-12-24"},\#(distribution),\#(updatePrompt)}"#, "decided", .ok)
     ] as [(String?, String, ToolStatus)])
     func statusOfLaunchAtLogin(content: String?, expected: String, exit: ToolStatus) throws {
         let sandbox = try Sandbox()
@@ -125,6 +139,30 @@ struct CheckTests {
         #expect(result.status == .ok)
         #expect(try status(of: "launch_at_login", in: result) == "not_applicable")
         #expect(try status(of: "distribution", in: result) == "decided")
+    }
+
+    // spectra-scenario: app-decisions / The answer to distribution decides / distribution and update_prompt
+    @Test(arguments: [
+        (nil, "undecided"),
+        (#"["github-release"]"#, "undecided"),
+        (#"["testflight","github-release"]"#, "undecided"),
+        (#"["testflight"]"#, "not_applicable"),
+        ("[]", "not_applicable")
+    ] as [(String?, String)])
+    func updatePromptFollowsDistribution(value: String?, expected: String) throws {
+        let sandbox = try Sandbox()
+        if let value {
+            try sandbox.file("app-decisions.json", #"{"distribution":{"value":\#(value),"reason":"r","decided":"2026-12-31"}}"#)
+        }
+        let entry = try #require(try entry("update_prompt", in: decisions("check", in: sandbox)))
+        #expect(entry["status"] as? String == expected)
+        if value == nil {
+            #expect(entry["requires"] as? [String: String] == ["key": "distribution", "value": "github-release"])
+        }
+    }
+
+    @Test func updatePromptDoesNotApplyToIOS() throws {
+        #expect(try status(of: "update_prompt", in: decisions("check", in: try Sandbox(), "iOS")) == "not_applicable")
     }
 
     @Test func choicesForOtherPlatformsAreNotOffered() throws {
@@ -248,6 +286,24 @@ struct SetTests {
         #expect(!sandbox.has("app-decisions.json"))
     }
 
+    @Test func updatePromptIsRefusedWhenAppleUpdatesTheApp() throws {
+        let sandbox = try Sandbox()
+        let content = #"{"distribution":{"value":["testflight"],"reason":"r","decided":"2026-12-31"}}"#
+        try sandbox.file("app-decisions.json", content)
+        let result = decisions("set", in: sandbox, "macOS", "--key", "update_prompt", "--value", "true", "--reason", "r")
+        #expect(result.status == .usage)
+        #expect(result.errors.contains("distribution"))
+        #expect(try sandbox.contents("app-decisions.json") == content)
+    }
+
+    @Test func answerThatStopsApplyingIsKept() throws {
+        let sandbox = try Sandbox()
+        try sandbox.file("app-decisions.json", "{\(distribution),\(updatePrompt)}")
+        #expect(decisions("set", in: sandbox, "macOS", "--key", "distribution", "--value", "[]", "--reason", "只有自己用").status == .ok)
+        #expect(try status(of: "update_prompt", in: decisions("check", in: sandbox)) == "not_applicable")
+        #expect(try json(sandbox.contents("app-decisions.json"))["update_prompt"] != nil)
+    }
+
     @Test func emptyListIsADecision() throws {
         let sandbox = try Sandbox()
         #expect(decisions("set", in: sandbox, "iOS", "--key", "distribution", "--value", "[]", "--reason", "自己用").status == .ok)
@@ -260,7 +316,7 @@ struct VerifyTests {
     private func sandbox(launchAtLogin: Bool) throws -> Sandbox {
         let sandbox = try Sandbox()
         try sandbox.file("app-decisions.json",
-                         #"{"launch_at_login":{"value":\#(launchAtLogin),"reason":"r","decided":"2026-12-24"},\#(distribution)}"#)
+                         #"{"launch_at_login":{"value":\#(launchAtLogin),"reason":"r","decided":"2026-12-24"},\#(distribution),\#(updatePrompt)}"#)
         return sandbox
     }
 
@@ -298,6 +354,43 @@ struct VerifyTests {
             try sandbox.file(path, "SMAppService.mainApp")
         }
         #expect(decisions("verify", in: sandbox).status == .ok)
+    }
+
+    private func updating(_ value: Bool, distribution: String = #"["github-release"]"#) throws -> Sandbox {
+        let sandbox = try Sandbox()
+        try sandbox.file("app-decisions.json", #"""
+        {"launch_at_login":{"value":false,"reason":"r","decided":"2026-12-31"},
+         "distribution":{"value":\#(distribution),"reason":"r","decided":"2026-12-31"},
+         "update_prompt":{"value":\#(value),"reason":"r","decided":"2026-12-31"}}
+        """#)
+        return sandbox
+    }
+
+    // spectra-scenario: app-decisions / Update prompt decided but missing / no updater in the sources
+    @Test func updatePromptIsMissing() throws {
+        let sandbox = try updating(true)
+        try sandbox.file("App/App.swift", "// SPUUpdater")
+        let result = decisions("verify", in: sandbox)
+        #expect(result.status == .failed)
+        #expect(result.output.contains("update_prompt"))
+        #expect(result.output.contains("範本：update-prompt"))
+    }
+
+    @Test(arguments: ["SPUUpdater(hostBundle: b)", "SPUStandardUpdaterController(startingUpdater: true)"])
+    func updatePromptIsThere(code: String) throws {
+        let sandbox = try updating(true)
+        try sandbox.file("App/Updater.swift", code)
+        #expect(decisions("verify", in: sandbox).status == .ok)
+    }
+
+    @Test func updatePromptWasDeclinedButIsThere() throws {
+        let sandbox = try updating(false)
+        try sandbox.file("App/Updater.swift", "SPUUpdater(hostBundle: b)")
+        #expect(decisions("verify", in: sandbox).status == .failed)
+    }
+
+    @Test func updatePromptIsNotComparedWhenItDoesNotApply() throws {
+        #expect(decisions("verify", in: try updating(true, distribution: #"["testflight"]"#)).status == .ok)
     }
 
     @Test func undecidedIsNotAgreement() throws {
