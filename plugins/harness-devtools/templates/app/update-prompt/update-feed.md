@@ -58,7 +58,7 @@ mkdir "$WORK/release" && ditto "$WORK/export/<名稱>.app" "$WORK/release/<名�
   codesign --verify -R="$(cat "$WORK/requirement")" <新版 App>
   ```
 
-ZIP 裡有符號連結，`verify-zip` 會拒絕，改照 [不支援的內容](distribution.md#工具不支援的內容) 檢查。
+ZIP 裡有符號連結，`verify-zip` 會拒絕，改照 [不支援的內容](../../../skills/app-deploy/references/distribution.md#工具不支援的內容) 檢查。
 
 ## 產生清單
 
