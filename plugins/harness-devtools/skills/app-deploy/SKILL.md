@@ -91,7 +91,7 @@ App 使用 iCloud、推播、App Groups 這類需要描述檔的權限時，這�
 }
 ```
 
-- `find "$WORK/release" -type f -perm +111` 可以列出候選的執行檔，不要漏掉 App 裡的輔助程式。
+- `find "$WORK/release" -type f -perm +111` 可以列出候選的執行檔，不要漏掉 App 裡的輔助程式。`Contents/Resources` 裡的腳本不列入清單，外層 App 的簽章會涵蓋它們。
 - App 的 `identifier` 要和 Bundle ID 相同。
 - `entitlements` 用步驟 2 取出的檔案，不直接用專案裡的：專案的檔案可能不完整，或含有還沒代換的 `$(...)`。
 - 只支援 Apple 晶片的 App，`architectures` 只寫 `arm64`。

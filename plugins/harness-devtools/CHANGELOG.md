@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `app-update`：首次安裝放 `/Applications`，不再優先選個人資料夾。已經裝好的沿用原位置（#127）。
+- `app-update`：首次安裝放 `/Applications`，不再優先選個人資料夾。已經裝在「應用程式」資料夾的沿用原位置（#127）。
 
 ## [3.2.0] - 2026-12-31
 

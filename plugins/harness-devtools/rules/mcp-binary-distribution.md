@@ -2,7 +2,7 @@
 
 當 MCP Server 是編譯型 binary（Swift、Rust、Go…），**必須**走 GitHub Release + wrapper 自動下載，讓 plugin 版本升級 = binary 自動更新。
 
-Plugin 要安裝的是 `.app`，或命令包在 App 裡時，位置照 [app-standard.md](app-standard.md)，不用下面的 `~/bin/`。
+Plugin 要安裝的是 `.app`，或命令包在 App 裡時，安裝位置與替換方式照 [app-standard.md](app-standard.md)，下面關於 `~/bin/` 的步驟與檢查項目不適用；由 GitHub Release 下載與核對雜湊仍然適用。
 
 ## 為什麼
 

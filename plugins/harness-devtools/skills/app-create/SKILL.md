@@ -40,7 +40,7 @@ app_tools decisions find --from "$PWD"
 - 結束碼 1：沒有 App，當成要建新的。
 - 結束碼 3：有兩個以上，列給使用者選，不要替他選。
 
-App 要裝在哪裡、命令與資料放哪裡，照 [App 的標準安排](../../rules/app-standard.md)，這些不問使用者。
+macOS App 要裝在哪裡、命令與資料放哪裡，照 [App 的標準安排](../../rules/app-standard.md)，這些不問使用者。
 
 既有的 App 用 `app_tools project-info --project-dir <根目錄>` 取得平台。結束碼 3 代表有多個 scheme，選 App 的那一個，再加上 `--scheme`。結束碼 4 時看錯誤訊息，不要停在這裡：
 

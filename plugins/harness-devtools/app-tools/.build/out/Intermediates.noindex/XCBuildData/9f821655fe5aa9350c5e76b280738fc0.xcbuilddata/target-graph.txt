@@ -1,0 +1,11 @@
+Target dependency graph (4 targets)
+Target 'AllIncludingTests' in project 'Aggregate'
+➜ Explicit dependency on target 'AppToolsTests-product' in project 'app-tools'
+➜ Dependency on target 'AppToolsTests-product' in project 'app-tools' via transitive dependency through 'AppToolsTests-test-runner'
+➜ Explicit dependency on target 'app-tools-product' in project 'app-tools'
+➜ Explicit dependency on target 'AppTools' in project 'app-tools'
+Target 'app-tools-product' in project 'app-tools'
+➜ Explicit dependency on target 'AppTools' in project 'app-tools'
+Target 'AppToolsTests-product' in project 'app-tools'
+➜ Explicit dependency on target 'AppTools' in project 'app-tools'
+Target 'AppTools' in project 'app-tools' (no dependencies)
