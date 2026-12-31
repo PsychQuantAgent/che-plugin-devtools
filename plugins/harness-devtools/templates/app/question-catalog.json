@@ -19,6 +19,16 @@
         { "value": "testflight", "label": "TestFlight", "platforms": ["iOS", "macOS"] },
         { "value": "github-release", "label": "GitHub Release，公證後直接下載", "platforms": ["macOS"] }
       ]
+    },
+    {
+      "key": "update_prompt",
+      "platforms": ["macOS"],
+      "type": "boolean",
+      "requires": { "key": "distribution", "value": "github-release" },
+      "question": "有新版時，要不要在 App 裡提示，讓使用者按一下就更新？",
+      "guidance": "公開下載的 App 建議提供，否則使用者會停在安裝時的版本。要在第一次發布之前決定：第一版沒有，裝了它的人之後也收不到提示。只提示，不在背景安裝。用 Sparkle 的 App 選提供；由外掛、Homebrew、安裝套件或自己的程式更新的選不提供，並寫下由誰更新。",
+      "template": "update-prompt",
+      "code_evidence": ["SPUUpdater", "SPUStandardUpdaterController"]
     }
   ]
 }

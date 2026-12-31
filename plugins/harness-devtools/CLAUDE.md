@@ -183,7 +183,7 @@ bash "$HELPER" --dir <版本根目錄> --commit HEAD --name-style v|plugin [--pl
 | `plugin-*` | Claude Code plugin | create → upgrade → deploy → update → health/debug |
 | `mcp-*` | MCP server | new-app → sign-pipeline → deploy → publish → test/diagnose/check-cpu |
 | `cli-*` | Swift CLI | new-app → check-cpu → deploy → install → upgrade |
-| `app-*` | iOS／macOS App | create → testflight（iOS、macOS）／deploy（公證後直接下載，只限 macOS）→ update（更新已安裝的 App，只限 macOS） |
+| `app-*` | iOS／macOS App | create → testflight（iOS、macOS）／deploy（公證後直接下載，只限 macOS）→ update（更新已安裝的 App，只限 macOS）；upgrade 替 App 加更新機制，在第一次 deploy 之前 |
 | `skill-*` | 單一 skill | create |
 
 前四列是發布管道的四個領域；`skill-*` 不屬於發布管道，目前只有 `skill-create` 一個。

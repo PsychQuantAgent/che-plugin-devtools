@@ -120,7 +120,10 @@ curl -L -o ~/bin/Binary https://github.com/.../releases/download/v1.2.0/Binary
 
 兩件事原本都在 `mcp-upgrade` 裡，升一個版本要先分析結構、想新功能、等使用者挑選。MCP protocol 每隔幾個月換版，升版要容易發生，所以分開（#116）。
 
-例外：`cli-upgrade` 做的是升版，名字卻是 upgrade。改名會影響現有的使用者，另外處理。
+例外有兩個：
+
+- `cli-upgrade` 做的是升版，名字卻是 upgrade。改名會影響現有的使用者，另外處理。
+- `app-upgrade` 替 App 加能力，但 Claude 可以自行啟動：App 沒有更新機制就要發布時，由它主動提出。加什麼仍由使用者決定，改專案與建立金鑰之前都會先問（#122）。
 
 ## 閒置時不用 CPU
 

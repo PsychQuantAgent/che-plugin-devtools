@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `app-upgrade`：替要公開下載的 macOS App 設計更新程序。先看現在由誰更新，沒有機制時主動提出，記下決定，加上機制，再實際更新一次測試（#122）。
+- 題目 `update_prompt`：有新版時要不要在 App 裡提示。只有發布到 GitHub Release 的 macOS App 才會問。**既有的 App 下次用 `app-deploy` 時會被問一次**（#122）。
+- 題目可以用 `requires` 依賴另一題的答案（#122）。
+- 範本 `update-prompt`：用 Sparkle 提示新版，使用者按一下才安裝，沙盒裡的 App 也能用。更新檔、清單與 Bundle ID 都要通過 App 裡那把公開金鑰的檢查（#122）。
+- `scripts/test-app-update-template.sh`：建置一個沙盒 App，真的更新一次，再試六種必須拒絕的更新（#122）。
+
+### Changed
+
+- `app-deploy`：用更新提示的 App，發布時附上更新清單，並從 App 裡的網址讀回來核對。組建編號沒有變大就停下（#122）。
+- `app-create`、`app-update` 會指出 App 還沒有更新機制（#122）。
+
+### Fixed
+
+- `app-deploy`：用 Xcode 匯出的 App 跳過簽章步驟時，仍然要量閒置時的 CPU（#122）。
+
 ## [3.1.0] - 2026-12-27
 
 ### Added

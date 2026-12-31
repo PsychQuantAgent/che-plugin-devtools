@@ -26,6 +26,13 @@ enum DecisionsCommand {
             catalog = try Catalog(contentsOf: URL(filePath: options.required("--catalog")))
             file = try DecisionFile(in: project, catalog: catalog, platforms: platforms)
         }
+
+        /// A question that requires an answer nobody has given yet still applies, so that both are asked together.
+        func applies(_ question: Catalog.Question) -> Bool {
+            guard question.applies(to: platforms) else { return false }
+            guard let requires = question.requires, let answer = file.decisions[requires.key] else { return true }
+            return (answer.value as? [String])?.contains(requires.value) == true
+        }
     }
 
     private static func find(_ arguments: [String]) throws -> CommandResult {
@@ -46,7 +53,7 @@ enum DecisionsCommand {
         var isComplete = true
         let entries = context.catalog.questions.map { question -> [String: Any] in
             var entry: [String: Any] = ["key": question.key]
-            guard question.applies(to: context.platforms) else {
+            guard context.applies(question) else {
                 entry["status"] = "not_applicable"
                 return entry
             }
@@ -63,6 +70,7 @@ enum DecisionsCommand {
                 entry["choices"] = question.choices(for: context.platforms).map { ["value": $0.value, "label": $0.label] }
             }
             if let template = question.template { entry["template"] = template }
+            if let requires = question.requires { entry["requires"] = requires.json }
             return entry
         }
         return CommandResult(isComplete ? .ok : .incomplete,
@@ -76,6 +84,9 @@ enum DecisionsCommand {
         }
         guard question.applies(to: context.platforms) else {
             throw CommandFailure(.usage, "\(key) 不適用於這個 App 的平台。")
+        }
+        if let requires = question.requires, !context.applies(question) {
+            throw CommandFailure(.usage, "\(key) 不適用：\(requires.key) 的決定沒有 \(requires.value)。")
         }
         let text = try context.options.required("--value")
         guard let value = try? JSONSerialization.jsonObject(with: Data(text.utf8), options: .fragmentsAllowed) else {
@@ -94,7 +105,7 @@ enum DecisionsCommand {
     private static func verify(_ context: Context) throws -> CommandResult {
         var problems: [String] = []
         var undecided: [String] = []
-        for question in context.catalog.questions where question.applies(to: context.platforms) {
+        for question in context.catalog.questions where context.applies(question) {
             guard let decision = context.file.decisions[question.key] else {
                 undecided.append(question.key)
                 continue

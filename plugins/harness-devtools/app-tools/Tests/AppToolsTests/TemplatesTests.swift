@@ -33,6 +33,8 @@ private func unsafeFiles(in templates: URL) throws -> [String] {
 
 private let launchAtLogin = templatesDirectory.appending(path: "launch-at-login", directoryHint: .isDirectory)
 
+private let updatePrompt = templatesDirectory.appending(path: "update-prompt", directoryHint: .isDirectory)
+
 private func swiftc(_ arguments: [String], in directory: URL) throws -> Tool.Output {
     try Tool.run(URL(filePath: "/usr/bin/xcrun"), ["--sdk", "macosx", "swiftc", "-swift-version", "6"] + arguments, in: directory)
 }
@@ -46,7 +48,7 @@ struct TemplatesTests {
     @Test func missingDirectoryNamesTheKey() throws {
         let sandbox = try Sandbox()
         try sandbox.file("undocumented/A.swift")
-        #expect(layoutProblems(templates: sandbox.root, catalog: try Catalog(contentsOf: catalogFile)) == ["undocumented", "launch_at_login"])
+        #expect(layoutProblems(templates: sandbox.root, catalog: try Catalog(contentsOf: catalogFile)) == ["undocumented", "launch_at_login", "update_prompt"])
     }
 
     /// `verify` has to recognize an app that uses the template.
@@ -70,6 +72,21 @@ struct TemplatesTests {
         #expect(try unsafeFiles(in: sandbox.root) == ["t/bundle", "t/key", "t/mail", "t/path", "t/team"])
     }
 
+    // spectra-scenario: app-templates / Settings of the template / the keys
+    @Test func updatePromptAsksBeforeItInstalls() throws {
+        let data = try Data(contentsOf: updatePrompt.appending(path: "Update-Info.plist"))
+        let settings = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        #expect(settings["SUEnableAutomaticChecks"] as? Bool == true)
+        #expect(settings["SUAllowsAutomaticUpdates"] as? Bool == false)
+        #expect(settings["SUAutomaticallyUpdate"] == nil)
+        #expect((settings["SUScheduledCheckInterval"] as? Int ?? 86400) >= 86400)
+        for check in ["SUVerifyUpdateBeforeExtraction", "SURequireSignedFeed", "SURequireFeedBundleIdentifier"] {
+            #expect(settings[check] as? Bool == true, "\(check)")
+        }
+        #expect(settings["SUAllowsPackageUpdates"] as? Bool == false)
+    }
+
+    // spectra-scenario: app-templates / Type check
     @Test func launchAtLoginCompilesForMacOS14() throws {
         let result = try swiftc(["-typecheck", "-warnings-as-errors", "-target", "arm64-apple-macos14.0", "-parse-as-library",
                                  "LoginItem.swift", "LaunchAtLoginToggle.swift"], in: launchAtLogin)

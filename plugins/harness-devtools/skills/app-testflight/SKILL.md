@@ -58,6 +58,7 @@ APP=(--project-dir <根目錄> --scheme <scheme> --platform ios)     # 或 macos
 
    - 有 `undecided` 的題目：照 `question` 與 `guidance` 一次問完，再用 `decisions set` 寫入使用者的答案與原因；沒說原因時寫「使用者決定，未說明原因」。
    - `distribution` 沒有 `testflight`：停下，說出記錄的原因，問要不要改決定。
+   - 上傳 macOS 版時，要上傳的 target 不能有自己更新的機制（例如 Sparkle）：App Store 不接受。`verify` 不檢查這一項，用 `grep -rl "import Sparkle"` 與專案設定看。有的話停下，說明要另開一個沒有它的 target。
    - `verify` 結束碼 5：停下，指出不一致的地方。
 
 ## 2. 檢查版本與設定
