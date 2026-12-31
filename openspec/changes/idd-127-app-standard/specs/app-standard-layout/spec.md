@@ -1,0 +1,30 @@
+## ADDED Requirements
+
+### Requirement: One standard layout for Mac apps
+
+The plugin SHALL keep one rule that says where a macOS app is installed, how its command and helper apps are packaged, and where it keeps its data. The rule SHALL name `/Applications` as the place of the app, with a path that does not contain the version. The command and the helper apps SHALL be inside the app. The rule SHALL state each point where it differs from the reference app, with the reason. The skills about apps SHALL refer to this rule and SHALL NOT repeat it.
+
+No executable check: the requirement is about what a rule's text tells Claude to do; a review reads it.
+
+#### Scenario: A new app with a command
+
+- **WHEN** a Mac app also offers a command
+- **THEN** the program of the command is inside the app and only a link to it is outside
+
+---
+
+### Requirement: A plugin that installs an app names the place
+
+A plugin that installs a macOS app SHALL state the place in the plugin and in its README. It SHALL update a copy that is already installed in an Applications folder instead of adding a second one. When it cannot write to `/Applications` it SHALL stop and say why, and SHALL NOT install the app elsewhere on its own.
+
+No executable check: the requirement is about what a rule's text tells Claude to do; a review reads it.
+
+#### Scenario: A copy in the personal Applications folder
+
+- **WHEN** the app is already installed in `~/Applications`
+- **THEN** the plugin updates that copy and installs no second one
+
+#### Scenario: No permission to write
+
+- **WHEN** the account cannot write to `/Applications`
+- **THEN** the plugin stops, says why, and installs nothing

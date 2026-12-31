@@ -12,7 +12,7 @@ harness-devtools 3.2.0 提供 34 個 Claude Code 技能，協助開發者建置�
 
 ## 選擇技能
 
-- **iOS／macOS App** 的專案建立與產品決定使用 [app-create](skills/app-create/SKILL.md)，上傳 TestFlight 使用 [app-testflight](skills/app-testflight/SKILL.md)。macOS App 公證後公開下載使用 [app-deploy](skills/app-deploy/SKILL.md)，讓使用者收得到新版使用 [app-upgrade](skills/app-upgrade/SKILL.md)，在第一次發布之前做。更新已安裝的 App 使用 [app-update](skills/app-update/SKILL.md)。
+- **iOS／macOS App** 的專案建立與產品決定使用 [app-create](skills/app-create/SKILL.md)，上傳 TestFlight 使用 [app-testflight](skills/app-testflight/SKILL.md)。macOS App 公證後公開下載使用 [app-deploy](skills/app-deploy/SKILL.md)，讓使用者收得到新版使用 [app-upgrade](skills/app-upgrade/SKILL.md)，在第一次發布之前做。更新已安裝的 App 使用 [app-update](skills/app-update/SKILL.md)。App 裝在哪裡、命令與資料放哪裡，照 [App 的標準安排](rules/app-standard.md)。
 - **Claude Code 外掛**使用 `plugin-*` 系列。
 - **MCP server** 使用 `mcp-*` 系列。
 - **Swift 命令列工具**使用 `cli-*` 系列。
