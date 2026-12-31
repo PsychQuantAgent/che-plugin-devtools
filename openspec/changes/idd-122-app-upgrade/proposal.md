@@ -37,7 +37,6 @@
   - New:
     - plugins/harness-devtools/skills/app-upgrade/SKILL.md
     - plugins/harness-devtools/templates/app/update-prompt/
-    - plugins/harness-devtools/skills/app-deploy/references/update-feed.md
     - plugins/harness-devtools/scripts/test-app-update-template.sh
   - Modified:
     - plugins/harness-devtools/app-tools/Sources/AppTools/Catalog.swift

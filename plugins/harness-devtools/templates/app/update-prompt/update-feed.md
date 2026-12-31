@@ -4,18 +4,24 @@
 
 App 用自己的更新機制時，照那個機制的說明，不用這一頁。
 
+這一頁配合 `/harness-devtools:app-deploy` 用。`WORK`、標籤與確認發布的規則都照它；下面每一節開頭寫明取代它的哪一步。
+
 ## 清單的網址
 
 寫在 App 的 `SUFeedURL`，發布之後就不能換，舊版只認得原本的網址。
 
 | repo | 網址 | 檔案放哪裡 |
 |---|---|---|
-| 只有一個 App | `https://github.com/<owner>/<repo>/releases/latest/download/appcast.xml` | 每個發行版本的附件 |
-| 有兩個以上 | `https://raw.githubusercontent.com/<owner>/<repo>/<預設分支>/<App 資料夾>/appcast.xml` | repo 裡的檔案，發布之後才推上去 |
+| 只有這個 App 會發布 | `https://github.com/<owner>/<repo>/releases/latest/download/appcast.xml` | 每個發行版本的附件 |
+| 還有別的 App 或產品 | `https://raw.githubusercontent.com/<owner>/<repo>/<預設分支>/<App 資料夾>/appcast.xml` | repo 裡的檔案，發布之後才推上去 |
 
 `releases/latest` 不包含搶先版（prerelease），所以搶先版不會推給一般使用者。
 
+用第一種之後，repo 又多了別的產品時，網址不能換，改成固定誰是 latest：這個 App 的發行版本不加 `--latest=false`，其他產品一律要加。
+
 ## 發布之前
+
+加在 app-deploy 的步驟 1。使用者同意發布時，同意的項目要列出更新清單；清單要推到預設分支時，也寫出來。
 
 1. **組建編號要比上一版大。** 已安裝的 App 比的是 `CFBundleVersion`，不是版本號。讀上一版的清單，和這次的 `project-info` 比較；沒有變大就停下，請使用者改：
 
@@ -23,9 +29,11 @@ App 用自己的更新機制時，照那個機制的說明，不用這一頁。
    curl -fsSL <清單的網址> | grep -o '<sparkle:version>[^<]*'      # 第一次發布會是 404
    ```
 
-2. **第一次發布**時，確認步驟 5「實際更新一次」（`/harness-devtools:app-upgrade`）做過了。沒做過就告訴使用者：第一版壞了，之後的修正也送不到。
+2. **第一次發布**時，確認 `/harness-devtools:app-upgrade` 的步驟 5「實際更新一次」做過了。沒做過就告訴使用者：第一版壞了，之後的修正也送不到。
 
 ## 建置與簽章
+
+取代 app-deploy 步驟 2 的建置、步驟 3，以及步驟 4 的簽章。步驟 2 的 `WORK` 與專案測試、步驟 4 量閒置時的 CPU，仍然要做。
 
 Sparkle 是內嵌的 framework，裡面還有輔助程式。不要逐一列進簽章清單，改用 Xcode 的匯出，它會把每一層重新簽好：
 
@@ -39,11 +47,22 @@ mkdir "$WORK/release" && ditto "$WORK/export/<名稱>.app" "$WORK/release/<名�
 
 `export.plist` 的 `method` 是 `developer-id`，`signingStyle` 是 `manual`，`signingCertificate` 是 `Developer ID Application`，再加 `teamID`。
 
-接著核對：`codesign --verify --deep --strict --all-architectures <App>`；`codesign -d --entitlements -` 要看得到沙盒與兩個 `mach-lookup` 名稱。**仍然要量閒置時的 CPU**，再回到公證。
+接著核對：
+
+- `codesign --verify --deep --strict --all-architectures <App>` 通過。
+- 有沙盒的 App，`codesign -d --entitlements - <App>` 看得到沙盒與兩個 `mach-lookup` 名稱。
+- **簽章身分和上一版相同。** App 只認更新用的金鑰，開發者憑證換了它也會接受，但使用者給過的系統權限會失效。下載上一版、解壓縮到新的資料夾，用它的條件核對新版，不符就停下：
+
+  ```bash
+  codesign --display -r- <上一版 App> 2>/dev/null | sed -n 's/^designated => //p' > "$WORK/requirement"
+  codesign --verify -R="$(cat "$WORK/requirement")" <新版 App>
+  ```
 
 ZIP 裡有符號連結，`verify-zip` 會拒絕，改照 [不支援的內容](distribution.md#工具不支援的內容) 檢查。
 
 ## 產生清單
+
+加在 app-deploy 的步驟 6 之後。
 
 公證、附票證、打包都完成之後才做：清單記的是那個 ZIP 的簽章，之後再改就不符。
 
@@ -63,8 +82,10 @@ cp <說明檔> "$WORK/feed/<名稱>-<版本>.md"                    # 使用者�
 
 ## 發布
 
-- **只有一個 App**：把 `appcast.xml` 複製到 `$WORK/output`，和 ZIP 一起放進草稿。
-- **有兩個以上**：先公開發行版本，確認 ZIP 下載得到，再把清單推到預設分支。順序反過來，使用者會看到一個下載不到的更新。推送要有使用者的同意。
+配合 app-deploy 的步驟 7 與 8。
+
+- **放在發行版本的附件**：把 `appcast.xml` 複製到 `$WORK/output`，和 ZIP 一起放進草稿。
+- **放在 repo 裡**：先公開發行版本，確認 ZIP 下載得到，再把清單推到預設分支。順序反過來，使用者會看到一個下載不到的更新。
 
 公開之後，從 App 裡寫的網址讀回來，和本機那份比對：
 

@@ -46,7 +46,7 @@ CATALOG="${CLAUDE_PLUGIN_ROOT}/templates/app/question-catalog.json"
    - 有 `undecided` 的題目：照 `question` 與 `guidance` 一次問完，再用 `decisions set` 寫入使用者的答案與原因；沒說原因時寫「使用者決定，未說明原因」。
    - `distribution` 沒有 `github-release`：停下，說出記錄的原因，問要不要改決定。
    - `verify` 結束碼 5：停下，指出不一致的地方；缺少功能時附上 `templates/app` 裡對應範本的位置。`update_prompt` 缺少時改用 `/harness-devtools:app-upgrade` 加上，再回來發布。
-   - `update_prompt` 是 `true`：先讀 [發布更新清單](references/update-feed.md)，建置、產生清單與發布都有不同的地方。
+   - `update_prompt` 是 `true`：先讀 [發布更新清單](../../templates/app/update-prompt/update-feed.md)。它寫明取代哪些步驟，不同的地方以它為準。
 6. 版本必須是 `x.y.z`，例如 `1.0` 要請使用者改成 `1.0.0`。工作目錄必須乾淨，HEAD 必須已推到預設分支。標籤名稱見步驟 7；先用 `git ls-remote --tags origin "refs/tags/<標籤>*"` 查，已指向別的 commit 就是這個版本發過了，停下來請使用者改版本。只是測試打包時，這一項只提醒。
 
 **專案已有發行腳本時，改用那個腳本**做步驟 2 到 5，不另外簽一次。先讀腳本，看它會不會自己送公證或發布；會的話，執行前就要有使用者的同意。產物是 DMG 或 PKG 時，步驟 6 與 8 照 [不是 ZIP 的產物](references/distribution.md#不是-zip-的產物) 檢查。
@@ -160,7 +160,7 @@ bash "$TAG_TOOL" --dir <App 根目錄> --commit HEAD --name-style plugin --plugi
   --expect <版本> --dry-run                                                                          # 有兩個以上：mac-link-v0.2.0
 ```
 
-`--dry-run` 不會查同名標籤，所以步驟 1 要先查。真的執行時，結束碼 0 才能繼續；10 代表同名標籤在別的 commit 上，停下來問，不移動標籤。標籤推上去之後執行 `gh release edit "$REPO_TAG" --draft=false --verify-tag`。有兩個以上 App 的 repo 再加 `--latest=false`，下載連結用標籤的網址，不用 `releases/latest`。
+`--dry-run` 不會查同名標籤，所以步驟 1 要先查。真的執行時，結束碼 0 才能繼續；10 代表同名標籤在別的 commit 上，停下來問，不移動標籤。標籤推上去之後執行 `gh release edit "$REPO_TAG" --draft=false --verify-tag`。有兩個以上 App 的 repo 再加 `--latest=false`（更新清單的網址用 `releases/latest` 的那個 App 除外），下載連結用標籤的網址，不用 `releases/latest`。
 
 ## 8. 核對公開的檔案
 

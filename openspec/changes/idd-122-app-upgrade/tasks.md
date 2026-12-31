@@ -6,7 +6,7 @@
 ## 2. 範本
 
 - [ ] 2.1 `update-prompt` 的設定滿足 An update is installed only after a click；驗證：`TemplatesTests` 讀 Info.plist。
-- [ ] 2.2 `update-prompt` 的程式滿足 Templates compile、The installed app decides which update it trusts 與 The app can finish its work before it is replaced；驗證：`test-app-update-template.sh` 建置沙盒 App，更新一次，並試五種要被拒絕的更新。
+- [ ] 2.2 `update-prompt` 的程式滿足 Templates compile、The installed app decides which update it trusts 與 The app can finish its work before it is replaced；驗證：`test-app-update-template.sh` 建置沙盒 App，更新一次，並試六種要被拒絕的更新。
 
 ## 3. 技能與文件
 

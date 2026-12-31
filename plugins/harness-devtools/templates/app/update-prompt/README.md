@@ -6,7 +6,7 @@ App 每天查一次有沒有新版，有就跳出視窗，使用者按一下才�
 
 決定檔的 `update_prompt` 是 `true`，也就是從 GitHub Release 直接下載的 App。**要在第一次發布之前加上**，裝了沒有它的版本的人不會收到提示。
 
-不要用在 TestFlight 或 App Store 的版本：Apple 會更新，而且不接受自己更新的 App。兩邊都發布時，為 App Store 另開一個沒有這個範本的 target。
+不要用在 TestFlight 或 App Store 的版本：Apple 會更新，而且不接受自己更新的 App。**macOS 版**兩邊都發布時，為 App Store 另開一個沒有這個範本的 target。只有 iOS 版走 TestFlight 時不必，範本只作用在 macOS。
 
 ## 複製哪些檔案
 
@@ -23,12 +23,12 @@ App 每天查一次有沒有新版，有就跳出視窗，使用者按一下才�
 |---|---|
 | `{{NAME}}` | target 名稱 |
 | `{{SPARKLE_VERSION}}` | 現查：`gh api repos/sparkle-project/Sparkle/releases/latest --jq .tag_name` |
-| `{{FEED_URL}}` | 更新清單的網址，見 [發布更新清單](../../../skills/app-deploy/references/update-feed.md#清單的網址) |
+| `{{FEED_URL}}` | 更新清單的網址，見 [發布更新清單](update-feed.md#清單的網址) |
 | `{{PUBLIC_KEY}}` | 簽章金鑰的公開部分，見下面 |
 
 沒有用 XcodeGen 的專案，在 Xcode 裡加入 Sparkle 套件，再照這個檔案設定同樣的 build setting。
 
-**App 已經有自己的 Info.plist 或權限檔時**，把這兩個檔案的內容併進去，並從 `update-prompt.yml` 刪掉對應的那一行。
+**App 已經有自己的 Info.plist 或權限檔時**，把這兩個檔案的內容併進去，並從 `update-prompt.yml` 刪掉對應的那一行。`project.yml` 用 `info:` 或 `entitlements:` 產生它們時，寫進那裡的 `properties`；直接改檔案，下次 `xcodegen generate` 就不見了。
 
 照 App 的情況調整 `Update-Info.plist`：
 
@@ -51,15 +51,22 @@ App 每天查一次有沒有新版，有就跳出視窗，使用者按一下才�
 
 ## 簽章金鑰
 
-更新要用維護者的金鑰簽章，App 只接受這把金鑰簽的更新。一把可以給所有 App 用。工具在 Sparkle 的發行檔裡，建置過一次之後也在 `<derivedData>/SourcePackages/artifacts/sparkle/Sparkle/bin`。
+更新要用維護者的金鑰簽章，App 只接受這把金鑰簽的更新。一把可以給所有 App 用。工具在 Sparkle 的發行檔的 `bin` 裡，建置過一次之後也在 `<derivedData>/SourcePackages/artifacts/sparkle/Sparkle/bin`。
 
 ```bash
+gh release download <版本> --repo sparkle-project/Sparkle --pattern 'Sparkle-<版本>.tar.xz'   # 解壓縮到新的暫存資料夾
 generate_keys -p     # 已經有就印出公開的部分，沒有就說找不到
 generate_keys        # 建立一把，存進登入鑰匙圈，印出公開的部分
 ```
 
 - 私密的部分只留在鑰匙圈。備份由維護者自己用 `generate_keys -x <檔案>` 匯出，收到安全的地方，不放進 repo。
 - **弄丟時**：改用新的金鑰，發布一個公證過、附好票證的 DMG。舊版要等 20 天驗證不了清單之後，才會接受它。所以備份比補救省事。
+
+**App 信任的是這把金鑰，不是開發者憑證。** 更新檔是它簽的，就算開發者憑證換了，Sparkle 也會接受。所以金鑰要保管好；開發者憑證有沒有換，由發布前的檢查擋下，見 [建置與簽章](update-feed.md#建置與簽章)。
+
+## 失敗時
+
+核對沒過、下載中斷、版本沒有比較新，都不會動到已安裝的 App。替換成功之後不留舊版；要退回舊版，到 GitHub Release 重新下載。
 
 ## 可以改什麼
 
