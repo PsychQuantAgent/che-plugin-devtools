@@ -20,8 +20,9 @@ final class AppUpdater: NSObject {
     )
 
     /// - Parameters:
-    ///   - finishWork: What has to end before the app is replaced, such as saving or closing a connection. It runs after
-    ///     the user agreed to install; the app quits when it returns.
+    ///   - finishWork: What has to end before the app restarts into the new version, such as closing a connection. The app
+    ///     quits when it returns, so it needs a time limit of its own. It is not called when the user quits the app after
+    ///     agreeing to install: what every quit needs belongs in `applicationShouldTerminate`.
     ///   - userDriver: Sparkle's own windows, unless a test presses the buttons.
     init(finishWork: (@MainActor () async -> Void)? = nil, userDriver: (any SPUUserDriver)? = nil) {
         self.finishWork = finishWork

@@ -48,7 +48,11 @@ struct CatalogTests {
         // `requires` has to name a list question and one of its values.
         #"{"questions":[{"key":"a","platforms":["macOS"],"type":"boolean","question":"q","guidance":"g","requires":{"key":"missing","value":"x"}}]}"#,
         #"{"questions":[{"key":"a","platforms":["macOS"],"type":"boolean","question":"q","guidance":"g","requires":{"key":"b","value":"x"}},{"key":"b","platforms":["macOS"],"type":"boolean","question":"q","guidance":"g"}]}"#,
-        #"{"questions":[{"key":"a","platforms":["macOS"],"type":"boolean","question":"q","guidance":"g","requires":{"key":"b","value":"y"}},{"key":"b","platforms":["macOS"],"type":"list","question":"q","guidance":"g","choices":[{"value":"x","label":"x","platforms":["macOS"]}]}]}"#
+        #"{"questions":[{"key":"a","platforms":["macOS"],"type":"boolean","question":"q","guidance":"g","requires":{"key":"b","value":"y"}},{"key":"b","platforms":["macOS"],"type":"list","question":"q","guidance":"g","choices":[{"value":"x","label":"x","platforms":["macOS"]}]}]}"#,
+        // The question it names may not depend on another one, and has to be asked wherever this one is.
+        #"{"questions":[{"key":"a","platforms":["macOS"],"type":"list","question":"q","guidance":"g","choices":[{"value":"x","label":"x","platforms":["macOS"]}],"requires":{"key":"a","value":"x"}}]}"#,
+        #"{"questions":[{"key":"a","platforms":["macOS"],"type":"boolean","question":"q","guidance":"g","requires":{"key":"b","value":"x"}},{"key":"b","platforms":["macOS"],"type":"list","question":"q","guidance":"g","choices":[{"value":"x","label":"x","platforms":["macOS"]}],"requires":{"key":"c","value":"x"}},{"key":"c","platforms":["macOS"],"type":"list","question":"q","guidance":"g","choices":[{"value":"x","label":"x","platforms":["macOS"]}]}]}"#,
+        #"{"questions":[{"key":"a","platforms":["iOS","macOS"],"type":"boolean","question":"q","guidance":"g","requires":{"key":"b","value":"x"}},{"key":"b","platforms":["iOS","macOS"],"type":"list","question":"q","guidance":"g","choices":[{"value":"x","label":"x","platforms":["macOS"]}]}]}"#
     ])
     func invalidCatalogIsAUsageError(text: String) throws {
         let sandbox = try Sandbox()

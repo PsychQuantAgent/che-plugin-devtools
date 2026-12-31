@@ -43,7 +43,7 @@ The questions SHALL be defined only in the plugin's question catalog. Each entry
 
 ### Requirement: A question can depend on another answer
 
-The catalog SHALL accept an entry that names a list question and one of its values in `requires`. While that list question is undecided, the entry SHALL be reported as undecided and SHALL state what it requires. When that question is decided without the value, the entry SHALL be reported as not applicable and `set` SHALL refuse it with exit code 2. A recorded answer that does not apply SHALL be kept in the file. A catalog whose `requires` names no list question, or a value that question does not have, SHALL be refused with exit code 2.
+The catalog SHALL accept an entry that names a list question and one of its values in `requires`. While that list question is undecided, the entry SHALL be reported as undecided and SHALL state what it requires. When that question is decided without the value, the entry SHALL be reported as not applicable and `set` SHALL refuse it with exit code 2. A recorded answer that does not apply SHALL be kept in the file. A catalog SHALL be refused with exit code 2 when `requires` names no list question or no value of it, a question or value for fewer platforms, or a question that has `requires` itself.
 
 #### Scenario: The answer to distribution decides
 

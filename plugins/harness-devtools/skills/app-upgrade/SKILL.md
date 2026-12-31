@@ -64,7 +64,7 @@ app_tools decisions set --catalog "$CATALOG" --project-dir <根目錄> --platfor
 
 讀 [範本說明](../../templates/app/update-prompt/README.md)，列出要加的檔案、要改的設定與選單位置。既有的 App 等使用者同意後才動手；維持說明裡「必須維持的行為」。
 
-- 步驟 1 找到「更新前要做完的事」時，寫成函式傳給 `finishWork`。它要有時限：對方不回應時也要結束，否則 App 會一直等。
+- 步驟 1 找到「更新前要做完的事」時，寫成函式傳給 `finishWork`。它要有時限：對方不回應時也要結束，否則 App 會一直等。使用者自己結束 App 時不會執行它，所以先確認 App 平常結束時也會做這些事。
 - 加完執行 `app_tools decisions verify`。結束碼 5 就停下修正。1 代表還有題目沒決定，只剩別的題目時可以繼續，列在回報裡。
 - 再對每個平台建置一次。
 

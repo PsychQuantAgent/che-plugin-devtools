@@ -8,12 +8,14 @@ App 用自己的更新機制時，照那個機制的說明，不用這一頁。
 
 ## 清單的網址
 
-寫在 App 的 `SUFeedURL`，發布之後就不能換，舊版只認得原本的網址。
+寫在 App 的 `SUFeedURL`，發布之後就不能換，舊版只認得原本的網址。repo 要公開，私有的 repo 讀不到。
 
 | repo | 網址 | 檔案放哪裡 |
 |---|---|---|
-| 只有這個 App 會發布 | `https://github.com/<owner>/<repo>/releases/latest/download/appcast.xml` | 每個發行版本的附件 |
-| 還有別的 App 或產品 | `https://raw.githubusercontent.com/<owner>/<repo>/<預設分支>/<App 資料夾>/appcast.xml` | repo 裡的檔案，發布之後才推上去 |
+| 只會發布這個 App | `https://github.com/<owner>/<repo>/releases/latest/download/appcast.xml` | 每個發行版本的附件 |
+| 有別的 App、命令列工具或外掛，或以後可能有 | `https://raw.githubusercontent.com/<owner>/<repo>/<預設分支>/<App 資料夾>/appcast.xml` | repo 裡的檔案，發布之後才推上去 |
+
+**拿不準就選第二種。** 第一種靠「最新的發行版本就是這個 App」成立；別的產品成為 latest 時，所有人都查不到更新。
 
 `releases/latest` 不包含搶先版（prerelease），所以搶先版不會推給一般使用者。
 
@@ -26,8 +28,10 @@ App 用自己的更新機制時，照那個機制的說明，不用這一頁。
 1. **組建編號要比上一版大。** 已安裝的 App 比的是 `CFBundleVersion`，不是版本號。讀上一版的清單，和這次的 `project-info` 比較；沒有變大就停下，請使用者改：
 
    ```bash
-   curl -fsSL <清單的網址> | grep -o '<sparkle:version>[^<]*'      # 第一次發布會是 404
+   curl -fsSL <清單的網址> | grep -o '<sparkle:version>[^<]*'
    ```
+
+   讀不到時看 `gh release list`：這個 App 從來沒有發布過才算第一次。發布過卻沒有清單，代表已安裝的 App 現在就查不到更新，停下找原因，並從上一版的 App 讀組建編號來比。
 
 2. **第一次發布**時，確認 `/harness-devtools:app-upgrade` 的步驟 5「實際更新一次」做過了。沒做過就告訴使用者：第一版壞了，之後的修正也送不到。
 

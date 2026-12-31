@@ -47,7 +47,7 @@ The template SHALL accept an update only when the key in the installed app signe
 
 ### Requirement: The app can finish its work before it is replaced
 
-The template SHALL let the app do work after the user agreed to install and before the app quits, and SHALL wait for that work to end.
+The template SHALL let the app do work after the user chose to install and restart and before the app quits, and SHALL wait for that work to end. When the user quits the app instead of restarting it, the update is installed without that work; the template SHALL say so, and where work for every quit belongs.
 
 #### Scenario: Work before the restart
 

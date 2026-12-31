@@ -14,7 +14,7 @@ LOG=org.example.harness-devtools.update-template
 ID=$LOG.run$$
 finish() {
   [ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null; [ -z "$STREAM" ] || kill "$STREAM" 2>/dev/null
-  rm -rf "$HOME/Library/Containers/${ID:?}"
+  rm -rf "$HOME/Library/Containers/${ID:?}" "$HOME/Library/Containers/${ID:?}.other"
   if [ -n "${KEEP:-}" ]; then echo "kept: $T"; else rm -rf "$T"; fi
 }
 trap finish EXIT
@@ -71,8 +71,11 @@ final class Delegate: NSObject, NSApplicationDelegate {
         guard CommandLine.arguments.contains("-check") else {
             return DispatchQueue.main.asyncAfter(deadline: .now() + 1) { NSApp.terminate(nil) }
         }
-        updater = AppUpdater(finishWork: finishWork, userDriver: Clicker())
-        updater?.check()
+        let updater = AppUpdater(finishWork: finishWork, userDriver: Clicker())
+        self.updater = updater
+        say("can check: \(updater.canCheck)")
+        updater.check()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { say("can check while checking: \(updater.canCheck)") }
     }
 }
 
@@ -158,6 +161,7 @@ out=$(serve two right); ok "the feed is made" $? "$out"
 grep -q 'sparkle:bundleIdentifier' "$T/served/appcast.xml" && grep -q 'edSignature' "$T/served/appcast.xml"; ok "it is signed and names the app" $? "$(cat "$T/served/appcast.xml")"
 install one; check
 said '[build 2] launched' 120; ok "the app is updated and opened again" $? "$(events)"; ended
+said '[build 1] can check: true' 1 && said 'can check while checking: false' 1; ok "the button works, except during a check" $? "$(events)"
 [ "$(fingerprint "$T/installed/Demo.app")" = "$(fingerprint "$T/two/Demo.app")" ]; ok "it is the version that was released" $?
 [ "$(events | grep -n 'work ended' | cut -d: -f1)" -lt "$(events | grep -n 'build 2] launched' | cut -d: -f1)" ] 2>/dev/null; ok "after it had finished its work" $? "$(events)"
 

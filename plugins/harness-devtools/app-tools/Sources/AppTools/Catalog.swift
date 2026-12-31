@@ -76,8 +76,12 @@ struct Catalog {
                 throw CommandFailure(.usage, "題目 \(question.key) 要有平台；list 要有 choices，boolean 不能有。")
             }
             if let requires = question.requires {
-                guard self.question(requires.key)?.choices?.contains(where: { $0.value == requires.value }) == true else {
-                    throw CommandFailure(.usage, "題目 \(question.key) 的 requires 要指向一個 list 題目，以及它有的選項。")
+                // One level only, so that `check` does not have to follow a chain.
+                guard let other = self.question(requires.key), other.requires == nil,
+                      let choice = other.choices?.first(where: { $0.value == requires.value }),
+                      question.platforms.isSubset(of: other.platforms.intersection(choice.platforms)) else {
+                    throw CommandFailure(.usage, "題目 \(question.key) 的 requires 要指向一個 list 題目和它有的選項；"
+                        + "那個題目與選項要適用同樣的平台，而且自己沒有 requires。")
                 }
             }
         }
