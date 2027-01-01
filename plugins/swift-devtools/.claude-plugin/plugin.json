@@ -1,0 +1,19 @@
+{
+  "name": "swift-devtools",
+  "description": "與 Swift 語言本身有關的工作：用官方工具安裝與切換 Swift（swiftly、winget、Static Linux SDK），讓 package 支援 Linux，在 Mac 上編出任何 Linux 都能跑的執行檔。建立與發布命令列工具在 harness-devtools。",
+  "version": "0.1.0",
+  "author": {
+    "name": "Che Cheng"
+  },
+  "license": "MIT",
+  "keywords": [
+    "swift",
+    "swiftly",
+    "swift-sdk",
+    "linux",
+    "static-linux",
+    "cross-compile",
+    "toolchain",
+    "musl"
+  ]
+}
