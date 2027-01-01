@@ -145,6 +145,7 @@ binary（che-telegram-mcp 兩支 wrapper），Phase 1.5 與 Phase 5 逐 wrapper 
 | Rule | 內容 |
 |---|---|
 | `mcp-binary-distribution.md` | binary-backed plugin 的 author-side 發布紀律（三 repo 依賴鏈）|
+| `mcp-asking-first.md` | MCP 工具要改變什麼之前，由 server 用 elicitation 先問本人，答案不經過 AI |
 | `skill-description-budget.md` | skill description 的長度與觸發詞預算 |
 | `tool-readme-sync-{plugin,mcp,cli}.md` | README 與工具實際能力的同步規則，三份分別對應三種產物型態 |
 
