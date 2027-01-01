@@ -716,6 +716,30 @@ check "…and that tag stays" "$(git -C "$W" tag -l v1.3.0)" v1.3.0
 git -C "$W" push -q origin v1.3.0; git --git-dir="$(git -C "$W" remote get-url origin)" update-ref refs/heads/main "$(git -C "$W" rev-parse HEAD~1)"; both
 check "the tag is there already → the branch follows, exit 0" "$RC" 0
 check "…and is at the commit" "$(on_remote "$W" main)" "$(git -C "$W" rev-parse HEAD)"
+# what the remote answers after a failed push decides what is said and whether the local tag may go
+mkdir "$T/bin"; REAL=$(command -v git)
+cat > "$T/bin/git" <<S
+#!/usr/bin/env bash
+case " \$* " in
+  *" push "*) case "\${PUSH_ENDS:-}" in lost) "$REAL" "\$@"; : > "$T/pushed"; exit 1 ;; silent) : > "$T/pushed"; exit 1 ;; esac ;;
+  *" ls-remote "*) [ "\${PUSH_ENDS:-}" != silent ] || [ ! -e "$T/pushed" ] || exit 1 ;;
+esac
+exec "$REAL" "\$@"
+S
+chmod 755 "$T/bin/git"
+with() { rm -f "$T/pushed"; PATH="$T/bin:$PATH" PUSH_ENDS=$1 both; }
+plugin_json "$W" "" 1.4.0; here "$W"; with lost
+check "the push arrives and ends with an error → exit 0" "$RC" 0
+check "…both are there" "$(on_remote "$W" main) $(remote_commit "$W" v1.4.0)" "$(git -C "$W" rev-parse HEAD) $(git -C "$W" rev-parse HEAD)"
+plugin_json "$W" "" 1.5.0; here "$W"; BEFORE=$(on_remote "$W" main); with silent
+check "the remote does not answer after the push → exit 30" "$RC" 30
+has "…and that is said, not that nothing was pushed" "does not answer whether they arrived"
+check "…the local tag stays" "$(git -C "$W" tag -l v1.5.0)" v1.5.0
+git -C "$W" commit -q --amend -m other; both
+check "then the commit was amended → exit 10" "$RC" 10
+has "…and how to remove the tag is said" "git tag -d v1.5.0"
+check "…nothing is pushed" "$(on_remote "$W" main) $(remote_commit "$W" v1.5.0)" "$BEFORE "
+git -C "$W" tag -d v1.5.0 >/dev/null; both; check "…after that the release works" "$RC" 0
 
 echo "== usage errors → 2"
 run "$W" --dir . --commit HEAD --name-style v --with-branch 'a..b'; check "--with-branch is no branch name" "$RC" 2

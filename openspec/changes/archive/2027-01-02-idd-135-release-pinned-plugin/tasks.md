@@ -1,6 +1,7 @@
 ## 1. 檢查
 
 - [x] 1.1 `plugin-release-check.sh publish` 比對 entry 與要推的版本，印出 `PUSH_WITH_TAG:`，滿足 A release moves the tag that the marketplace installs；驗證：`test-plugin-release-check.sh`，Example「what may be pushed」逐列。
+- [x] 1.2 `publish` 看每一個指向這個 repo 的 `ref`，滿足 No push leaves an entry with a tag that is not there；驗證：`test-plugin-release-check.sh`，Example「no push leaves a tag out」逐列。
 
 ## 2. 推送
 

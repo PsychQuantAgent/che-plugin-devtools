@@ -10,7 +10,9 @@ A marketplace that installs released versions, and not its default branch, is pu
 
 A marketplace MAY install a plugin from a tag of its own repository: the `source` of the entry is a `git-subdir` with the url of this repository, the folder of the plugin, and a `ref` or a `sha`. Users then get that tag, and not the default branch. For such a plugin `plugin-deploy` SHALL set the `version` of the entry to the new version and its `ref` to `<plugin>-v<version>`, and SHALL take a `sha` out.
 
-Before every push `plugin-release-check.sh publish` SHALL compare the entry with the version in the commit that will be pushed. When the version differs from the published one, it SHALL refuse (exit 3) an entry that has another version, names another tag, or has a `sha`, and SHALL say what to set. It SHALL also refuse a caller that did not say, with `--with-tag`, that it pushes the tag together with the commit, and SHALL name `plugin-deploy`. `plugin-update` does not push this tag, so it does not publish such a plugin. Otherwise it SHALL print the tag as `PUSH_WITH_TAG: <tag>`. An entry that installs the same folder from another repository SHALL be `unknown` (exit 1). A `path` source, and a `git-subdir` without `ref` and `sha`, SHALL be treated as before.
+Before every push `plugin-release-check.sh publish` SHALL compare the entry with the version in the commit that will be pushed. When the version differs from the published one, it SHALL refuse (exit 3) a caller that did not say, with `--with-tag`, that it pushes the tag together with the commit, and SHALL name `plugin-deploy`. `plugin-update` does not push this tag, so it does not publish such a plugin. It SHALL also refuse an entry that has another version, names another tag, has a `sha`, or has another folder, and SHALL say what to set. Otherwise it SHALL print the tag as `PUSH_WITH_TAG: <tag>`.
+
+The entry is the one of this folder, also when the marketplace has another name for the plugin; the tag has the name of the entry. The url is of this repository when its last two parts, `owner/repo`, are those of the remote, whatever stands before them, or when it lists the same branches and tags as the remote: a renamed repository does. An entry that installs the same folder from another repository SHALL be passed with a note, because the push publishes nothing there, and SHALL be `unknown` (exit 1) when that repository cannot be read. A `path` source, a `git-subdir` without `ref` and `sha`, and a `ref` that is a branch of the remote SHALL be treated as before: they move with the push.
 
 #### Scenario: A new version of such a plugin is about to be pushed
 
@@ -24,16 +26,58 @@ Before every push `plugin-release-check.sh publish` SHALL compare the entry with
 | `plugin.json` | `version` of the entry | `source` of the entry | `--with-tag` | Exit | Tag printed |
 | ------------- | ---------------------- | --------------------- | ------------ | ---- | ----------- |
 | 1.1.0 | 1.1.0 | `ref` `shell-v1.1.0` | yes | 0 | `shell-v1.1.0` |
-| 1.1.0 | 1.1.0 | `ref` `shell-v1.1.0` | no | 3 | none |
+| 1.1.0 | 1.1.0 | `ref` `shell-v1.1.0` or `shell-v1.0.0` | no | 3, naming `plugin-deploy` | none |
 | 1.1.0 | 1.1.0 | `ref` `shell-v1.0.0` | yes | 3 | none |
 | 1.1.0 | 1.0.0 | `ref` `shell-v1.1.0` | yes | 3 | none |
 | 1.1.0 | 1.1.0 | a `sha`, alone or beside the right `ref` | yes | 3 | none |
-| 1.1.0 | 1.1.0 | the same folder of another repository | yes | 1 | none |
+| 1.1.0 | 1.1.0 | the right `ref`, and the folder's old path | yes | 3 | none |
+| 1.1.0 | 1.1.0 | the same folder of another repository | yes | 0, with a note | none |
+| 1.1.0 | 1.1.0 | the same folder of a repository that cannot be read | yes | 1 | none |
 | 1.1.0 | 1.1.0 | no `ref` and no `sha` | yes | 0 | none |
+| 1.1.0 | 1.1.0 | `ref` `main`, a branch | no | 0 | none |
 | 1.0.0, other files changed | 1.0.0 | `ref` `shell-v1.0.0` | yes | 0 | none |
 
-- **AND** the url of this repository counts in every spelling: https, ssh, and `owner/repo`
-- **AND** a `marketplace.json` that cannot be read is `unknown`
+- **AND** the url of this repository counts as https, as ssh, with an alias or a port, through a proxy, as `owner/repo`, and under the old name of a renamed repository
+- **AND** a `marketplace.json` that is not JSON, and a remote that cannot be read, are `unknown`
+
+<!-- @trace
+source: idd-135-release-pinned-plugin
+updated: 2027-01-02
+code:
+  - plugins/harness-devtools/scripts/plugin-release-check.sh
+  - plugins/harness-devtools/scripts/release-tag.sh
+  - plugins/harness-devtools/skills/plugin-deploy/SKILL.md
+  - plugins/harness-devtools/README.md
+  - plugins/harness-devtools/CHANGELOG.md
+tests:
+  - plugins/harness-devtools/scripts/test-plugin-release-check.sh
+  - plugins/harness-devtools/scripts/test-release-tag.sh
+  - plugins/harness-devtools/scripts/test-deploy-tag-fences.sh
+-->
+
+---
+### Requirement: No push leaves an entry with a tag that is not there
+
+A push takes every commit of the branch with it, also those of other plugins and those in which only `marketplace.json` changed. So `plugin-release-check.sh publish` SHALL look at every entry that installs from a `ref` of this repository, whether or not a version changed. The entry of the plugin that is published, when it names the tag of the present version and the remote does not have it, SHALL be treated as a release: the tag goes out with the push, and without `--with-tag` the answer is refused. Another entry that this push changes to a `ref` which the remote does not have SHALL be refused (exit 3), naming that plugin. An entry of which this is published already SHALL be a note, since the push makes nothing worse.
+
+#### Scenario: A commit of another plugin would go along
+
+- **GIVEN** a commit that was not pushed and raises `shell` to 1.1.0, with the entry at `shell-v1.1.0`
+- **WHEN** another plugin of the marketplace is published
+- **THEN** it is refused until `shell-v1.1.0` is on the remote
+
+##### Example: no push leaves a tag out
+
+| What the push changes | On the remote before | `--with-tag` | Exit | Tag printed |
+| --------------------- | -------------------- | ------------ | ---- | ----------- |
+| the entry, from a path to `shell-v1.0.0`; the version stays 1.0.0 | the tag | yes | 0 | none |
+| the same | no such tag | yes | 0 | `shell-v1.0.0` |
+| the same | no such tag | no | 3 | none |
+| nothing: the entry is published and its tag is missing | no such tag | yes | 0 | `shell-v1.0.0` |
+| the entry, to the tag of another version | no such tag | yes | 3 | none |
+| another plugin's entry, to its new tag | no such tag | yes | 3 | none |
+| nothing of it: another plugin's entry is published and its tag is missing | no such tag | yes | 0, with a note | none |
+| another plugin's entry, to its new tag | the tag | yes | 0 | none |
 
 <!-- @trace
 source: idd-135-release-pinned-plugin
@@ -53,7 +97,7 @@ tests:
 ---
 ### Requirement: The commit and its tag arrive together
 
-While the entry names a tag that is not on the remote, nobody can install the plugin. `plugin-deploy` SHALL therefore push the commit and the tag in one `git push --atomic`, whatever `harness-devtools.releaseTag` says. `release-tag.sh --with-branch <branch>` SHALL do that push: both arrive or neither does. When it fails, the tag that this run created SHALL be deleted in the local clone, unless the remote has it, because after a rebase the release is another commit. A tag that was there before the run SHALL stay. When the remote has the tag on this commit already, only the branch SHALL be pushed. When the remote has the tag on another commit, nothing SHALL be pushed (exit 10).
+While the entry names a tag that is not on the remote, nobody can install the plugin. `plugin-deploy` SHALL therefore push the commit and the tag in one `git push --atomic`, whatever `harness-devtools.releaseTag` says. `release-tag.sh --with-branch <branch>` SHALL do that push: both arrive or neither does. When it fails, the remote SHALL be asked: a push can arrive and still end with an error, and then it has succeeded. When the remote answers that it does not have the tag, the one that this run created SHALL be deleted in the local clone, because after a rebase the release is another commit. When it does not answer, the local tag SHALL stay and the message SHALL say that it is not known whether the push arrived. A tag that was there before the run SHALL stay. When the remote has the tag on this commit already, only the branch SHALL be pushed. When the remote or the local clone has the tag on another commit, nothing SHALL be pushed (exit 10), and when only the local clone has it, the message SHALL say how to remove it.
 
 #### Scenario: Somebody else's commit arrived first
 
@@ -71,6 +115,9 @@ While the entry names a tag that is not on the remote, nobody can install the pl
 | the version was released from an earlier commit | 10 | unchanged |
 | the remote's branch has another new commit, and the local tag was there before | 30 | neither, and the local tag stays |
 | the tag is on the remote, and the branch is behind | 0 | the branch at the commit of the tag |
+| the push arrives and ends with an error | 0 | the commit and the tag on it |
+| the remote does not answer after the push | 30 | not known, and the local tag of this run stays |
+| that commit was amended, and the remote has no tag | 10 | unchanged |
 
 ##### Example: the push step of plugin-deploy
 
@@ -81,6 +128,7 @@ While the entry names a tag that is not on the remote, nobody can install the pl
 - **AND** when another commit arrived first it exits with 30 and pushes neither, and after a rebase it pushes both
 - **AND** for a plugin with a `path` source it pushes the commit and no tag
 - **AND** when the folder has another name than the plugin, the tag is the one that the entry names
+- **AND** after the first push the branch has an upstream
 
 <!-- @trace
 source: idd-135-release-pinned-plugin

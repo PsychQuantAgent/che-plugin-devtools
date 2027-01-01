@@ -7,6 +7,7 @@ marketplace 可以用 `source` 指定要安裝的 tag，這樣合併到預設 br
 - `plugin-deploy` 發布時把 entry 的 `ref` 改成新版本的 tag，原本的 `sha` 拿掉。
 - commit 與 tag 用一次 `git push --atomic` 推出去，不看 `harness-devtools.releaseTag`。
 - 推送前的檢查拒絕「版本號升了，entry 還指向別的 tag」，也拒絕只推 commit 的呼叫者，所以 `plugin-update` 不會把這種 plugin 推壞。
+- 檢查也看 marketplace.json 裡其他指向這個 repo 的 tag：這次推送會讓某個 entry 指向 `origin` 上沒有的 tag 時，不推。把一個 plugin 從 path 改成 tag 時，版本號沒有變，tag 也會一起推出去。
 
 ## Non-Goals
 

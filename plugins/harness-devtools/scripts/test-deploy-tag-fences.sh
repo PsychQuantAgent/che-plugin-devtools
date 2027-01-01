@@ -304,6 +304,7 @@ for sh in $SHELLS; do
   run "$sh" "$T" "$T/p7.sh"
   has "an empty remote: the first release goes out with its tag ($sh)" "$OUT" "→ Step 7: release-tag rc=0"
   same "…both are there ($sh)" "$(rmain "$R") $(rtag "$R" foo-v1.0.0)" "$(git -C "$W" rev-parse HEAD) $(git -C "$W" rev-parse HEAD)"
+  same "…and the branch has an upstream ($sh)" "$(git -C "$W" rev-parse --abbrev-ref '@{u}')" origin/main
   release "$W" 1.1.0 "$(tagged 1.1.0)"; step7 "$T/p7.sh" "$W" 1.1.0; run "$sh" "$T" "$T/p7.sh"
   same "the next release, releaseTag is not set ($sh)" "$(rmain "$R") $(rtag "$R" foo-v1.1.0)" "$(git -C "$W" rev-parse HEAD) $(git -C "$W" rev-parse HEAD)"
   B=$(rmain "$R"); release "$W" 1.2.0 "$(tagged 1.1.0)"; step7 "$T/p7.sh" "$W" 1.2.0; run "$sh" "$T" "$T/p7.sh"
@@ -323,8 +324,10 @@ mk p7-name; W="$T/p7-name"; R="$W.git"; put "$W" plugins/foo/.claude-plugin/plug
 put "$W" .claude-plugin/marketplace.json '{ "name": "fx", "plugins": [ { "name": "bar", "version": "1.0.0", "source": { "source": "git-subdir", "url": "https://github.com/o/r.git", "path": "plugins/foo", "ref": "bar-v1.0.0" } } ] }'
 step7 "$T/p7.sh" "$W" 1.0.0; run bash "$T" "$T/p7.sh"
 same "the folder has another name than the plugin: the tag is the one of the entry" "$(rtag "$R" bar-v1.0.0) $(rtag "$R" foo-v1.0.0)" "$(git -C "$W" rev-parse HEAD) "
+B=$(rmain "$R"); put "$W" plugins/foo/skill.md x
 OUT=$(cd "$T" && env -u CLAUDE_PLUGIN_ROOT PATH="$T/bin:$PATH" bash "$T/p7.sh" 2>&1)
-has "the plugin path was not filled in → says so, no push" "$OUT" "沒有 push"
+has "the plugin path was not filled in → says so" "$OUT" "沒有 push"
+same "…and nothing is pushed, though there is something to push" "$(rmain "$R") $(git -C "$W" rev-list --count "$B..HEAD")" "$B 1"
 
 echo "plugin-deploy Step 7.5"
 mk pd; W="$T/pd"

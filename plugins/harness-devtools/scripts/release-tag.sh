@@ -37,9 +37,10 @@
 #   --with-branch push --commit to this branch and the tag in one `git push --atomic`:
 #                 both arrive or neither does (#135). For a plugin whose marketplace
 #                 entry installs this very tag: between two pushes nobody could
-#                 install it. When the push fails, the tag this run created is
-#                 removed again, because a commit that is rebased afterwards is
-#                 another commit. Without it only the tag is pushed.
+#                 install it. When the push fails and the remote answers that it
+#                 does not have the tag, the one this run created is removed
+#                 again, because a commit that is rebased afterwards is another
+#                 commit. Without it only the tag is pushed.
 #   --dry-run     resolve the version and print the decision line; create nothing
 #
 # Version sources — a CLOSED list of seven, read relative to --dir. Do not add an
@@ -93,14 +94,17 @@
 #       --with-branch the remote's branch has --commit as well
 #   10  a tag with this name already points at another commit (status
 #       not-bumped): this version was released before, or an earlier release
-#       stopped after its tag was pushed. Nothing is created or moved.
+#       stopped after its tag was pushed. Nothing is created or moved. When only
+#       the local clone has it, an interrupted run may have left it: stderr says
+#       how to remove it.
 #   20  version sources disagree, or disagree with --expect (status mismatch)
 #   21  no version source (and no --expect), a source that cannot be read — a
 #       pyproject.toml with python3 < 3.11 included — or --at-bump cannot
 #       determine the commit that set the version (status unreadable)
 #   30  the remote could not be queried, the push failed, or the pushed tag is
 #       not on the remote afterwards (status push-failed). A local tag is kept so
-#       the printed retry command works (not with --with-branch). Also when the remote's push URL differs
+#       the printed retry command works (with --with-branch only when the
+#       remote did not answer whether the push arrived). Also when the remote's push URL differs
 #       from its fetch URL — checked before anything is created or pushed.
 #   2   usage error
 #
@@ -622,7 +626,7 @@ if [ -n "$REMOTE_AT" ]; then
   if [ "$REMOTE_AT" = "$TARGET" ]; then
     # the tag is there, so the branch can go alone: the entry names a tag that exists
     if [ -n "$BRANCH" ] && [ "$(remote_branch)" != "$SHA" ]; then
-      git -C "$TOP" push --no-follow-tags "$REMOTE" "$SHA:refs/heads/$BRANCH" >&2 && [ "$(remote_branch)" = "$SHA" ] \
+      git -C "$TOP" push --no-follow-tags "$REMOTE" "$SHA:refs/heads/$BRANCH" >&2 || [ "$(remote_branch)" = "$SHA" ] \
         || push_failed "$NAME is on '$REMOTE' already, and the push of $BRANCH failed"
     fi
     echo "RELEASE_TAG: exists $LINE_TAIL"
@@ -635,7 +639,7 @@ fi
 LOCAL_AT=$(git -C "$TOP" rev-parse -q --verify "refs/tags/$NAME^{commit}" 2>/dev/null || true)
 if [ -n "$LOCAL_AT" ] && [ "$LOCAL_AT" != "$TARGET" ]; then
   echo "RELEASE_TAG: not-bumped $LINE_TAIL"
-  echo "$PROG: a local tag $NAME already points at $(git -C "$TOP" rev-parse --short "$LOCAL_AT") — not moving it; nothing tagged" >&2
+  echo "$PROG: a local tag $NAME already points at $(git -C "$TOP" rev-parse --short "$LOCAL_AT") — not moving it; nothing tagged. '$REMOTE' does not have it: when $VERSION was never released, an interrupted run left it, so remove it (git tag -d $NAME) and run this again" >&2
   exit 10
 fi
 
@@ -650,11 +654,16 @@ fi
 # also send every other local annotated tag reachable from this one (#42 verify R8)
 if [ -n "$BRANCH" ]; then
   git -C "$TOP" push --atomic --no-follow-tags "$REMOTE" "$SHA:refs/heads/$BRANCH" "refs/tags/$NAME" >&2 || {
-    # the tag is taken back only when the remote answers that it does not have it
-    if [ -n "$CREATED" ] && REMOTE_AT=$(remote_target) && [ -z "$REMOTE_AT" ]; then git -C "$TOP" tag -d "$NAME" >/dev/null; fi
-    push_failed "git push of $BRANCH and $NAME to '$REMOTE' failed; neither was pushed"
+    # A push can arrive and still end with an error, so the remote is asked. One push, so its tag answers for both.
+    REMOTE_AT=$(remote_target) \
+      || push_failed "git push of $BRANCH and $NAME to '$REMOTE' failed, and it does not answer whether they arrived; the local tag stays, and this can be run again"
+    if [ "$REMOTE_AT" != "$TARGET" ]; then
+      # somebody else's tag of this name, or none: the one this run created would be in the way after a rebase
+      [ -z "$CREATED" ] || git -C "$TOP" tag -d "$NAME" >/dev/null
+      push_failed "git push of $BRANCH and $NAME to '$REMOTE' failed; neither was pushed"
+    fi
+    echo "$PROG: git push ended with an error, and $BRANCH and $NAME are on '$REMOTE'" >&2
   }
-  [ "$(remote_branch)" = "$SHA" ] || push_failed "$BRANCH is not on '$REMOTE' at $(git -C "$TOP" rev-parse --short "$SHA") after the push"
 else
   git -C "$TOP" push --no-follow-tags "$REMOTE" "refs/tags/$NAME" >&2 || push_failed "git push of $NAME to '$REMOTE' failed"
 fi

@@ -20,10 +20,12 @@
 #   2  usage
 #   A marketplace can install a plugin from a tag of its own repository (#135): `source` is a git-subdir with the url of this
 #   repository, the folder of the plugin, and `ref` or `sha`. A raised version reaches nobody then until the entry names the
-#   new tag, and nobody can install the plugin while that tag is not on the remote. So when the version rose:
-#   - the entry has to hold the new version and the tag <plugin>-v<version>: refused otherwise, with what to set
-#   - the commit and the tag have to go out in one push. The caller says with --with-tag that it does so, and gets a second
-#     line, `PUSH_WITH_TAG: <tag>`. Without it the answer is refused: a push of the commit alone breaks every installation
+#   new tag, and nobody can install the plugin while that tag is not on the remote. So:
+#   - when the version rose, the entry has to hold the new version and the tag <plugin>-v<version>: refused otherwise, with what to set
+#   - the commit and that tag have to go out in one push, also when only the entry changed to a tag that is not there yet. The
+#     caller says with --with-tag that it does so, and gets a second line, `PUSH_WITH_TAG: <tag>`. Without it the answer is refused
+#   - no entry of another plugin may change to a tag that is not on the remote: its commit would go out with this push
+#   A `ref` that is a branch of the remote moves with the push, so it is treated as a path
 # next prints the plugin version that goes with a new pin, which is the pin itself. --version is the one in the manifest now.
 #   The manifest may have the new number already, when only its pin is behind. With --plugin-dir that is accepted as long as
 #   the published plugin (<base>, by default the branch's upstream) is below it.
@@ -84,37 +86,88 @@ state() {
 export_tree() { mkdir -p "$3" && git -C "$1" ls-tree -r "$2" | grep '^160000 ' > "$3/.gitlinks"; [ -s "$3/.gitlinks" ] || rm -f "$3/.gitlinks"
   [ -d "$3" ] && GIT_INDEX_FILE="$TMP/index" git -C "$1" read-tree "$2" && GIT_INDEX_FILE="$TMP/index" git -C "$1" checkout-index -a -q --prefix="$3/"; }
 
-# entry_pin <root> <commit> <remote> <folder> <manifest>: what marketplace.json of a commit installs for the plugin of this folder,
-# when that is a tag or a commit of this repository: `pinned|<plugin>|<version>|<ref>|<sha>`. `elsewhere|<plugin>` when the entry
-# names the same folder of another repository. Nothing for every other source, a path above all. Exit 1: it cannot be read.
-entry_pin() {
-  git -C "$1" cat-file -e "$2:.claude-plugin/marketplace.json" 2>/dev/null || return 0
-  git -C "$1" show "$2:.claude-plugin/marketplace.json" > "$TMP/marketplace.json" || return 1
-  python3 -I - "$TMP/marketplace.json" "$5" "$4" "$(git -C "$1" config --get "remote.$3.url")" "$(git -C "$1" remote get-url "$3" 2>/dev/null)" <<'PY'
-import json, re, sys
-def place(url):   # one spelling for https, ssh:// and scp addresses of a repository
-    url = re.sub(r"\.git$", "", url.strip().rstrip("/"))
-    url = re.sub(r"^[A-Za-z][A-Za-z0-9+.-]*://([^/@]*@)?", "", url)
-    url = re.sub(r"^[^/@:]+@([^/:]+):", r"\1/", url)
-    return ("github.com/" + url if re.fullmatch(r"[\w.-]+/[\w.-]+", url) else url).lower()
+# entry_tags <root> <base> <head> <remote> <folder> <manifest> <version> <published version>: does everything that marketplace.json
+# of the commit <head> installs by a name from this repository exist once this is pushed? Prints lines `<word>|<text>`: `tag` (the
+# caller has to push it with the commit), `note`, and at most one `refused` or `unknown`, the last. Nothing for a path source.
+entry_tags() {
+  git -C "$1" cat-file -e "$3:.claude-plugin/marketplace.json" 2>/dev/null || return 0
+  git -C "$1" show "$3:.claude-plugin/marketplace.json" > "$TMP/marketplace.json" || return 1
+  [ "$2" = none ] || git -C "$1" show "$2:.claude-plugin/marketplace.json" > "$TMP/marketplace.was.json" 2>/dev/null || : > "$TMP/marketplace.was.json"
+  GIT_TERMINAL_PROMPT=0 python3 -I - "$TMP/marketplace.json" "$TMP/marketplace.was.json" "$1" "$4" "$5" "$6" "$7" "$8" "$WITH_TAG" <<'PY'
+import json, posixpath, re, subprocess, sys
+file, old, root, remote, folder, manifest, version, published, with_tag = sys.argv[1:]
 text = lambda v: v if isinstance(v, str) else ""
-try:
-    name = json.load(open(sys.argv[2], encoding="utf-8"))["name"]
-    entries = [p for p in json.load(open(sys.argv[1], encoding="utf-8"))["plugins"] if p.get("name") == name]
-except (OSError, ValueError, KeyError, TypeError, AttributeError):
-    sys.exit(1)
-for entry in entries[:1]:
-    s = entry.get("source")
-    if not isinstance(s, dict) or s.get("source") != "git-subdir" or text(s.get("path")).strip("/").removeprefix("./") != sys.argv[3]:
-        break
-    ref, sha = text(s.get("ref")), text(s.get("sha"))
-    if not ref and not sha:
-        break
-    fields = [name, text(entry.get("version")), ref, sha]
-    if any(re.search(r"[|\x00-\x1f\x7f]", f) for f in fields):
-        sys.exit(1)
-    here = {place(u) for u in sys.argv[4:] if u}
-    print("|".join(["pinned", *fields]) if place(text(s.get("url"))) in here else f"elsewhere|{name}")
+clean = lambda v: re.sub(r"[\x00-\x1f\x7f]", "?", v)[:80]
+def say(word, line): print(f"{word}|{line}")
+def end(word, line): say(word, line); sys.exit(0)
+def git(*args):
+    r = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL)
+    return r.stdout.strip() if r.returncode == 0 else None
+def entries(path):   # name -> entry, for the entries that are installed from a folder of a repository
+    try: data = json.load(open(path, encoding="utf-8-sig"))
+    except OSError: return []
+    plugins = data.get("plugins") if isinstance(data, dict) else None
+    return [p for p in plugins if isinstance(p, dict) and isinstance(p.get("source"), dict)
+            and p["source"].get("source") == "git-subdir"] if isinstance(plugins, list) else []
+def field(entry, key): return text(entry["source"].get(key))
+def inside(entry): return posixpath.normpath(field(entry, "path").strip("/") or ".")
+def named(url):   # owner/repo, whatever stands before it: https, ssh, a port, an alias of ~/.ssh/config, a proxy
+    parts = [x for x in re.split(r"[/:]", re.sub(r"\.git$", "", url.strip().rstrip("/"))) if x]
+    return "/".join(parts[-2:]).lower()
+try: now = entries(file)
+except ValueError: end("unknown", ".claude-plugin/marketplace.json cannot be read")
+try: was = {text(p.get("name")): p["source"] for p in entries(old)}
+except ValueError: was = {}
+now = [p for p in now if field(p, "ref") or field(p, "sha")]
+if not now: sys.exit(0)
+try: name = text(json.load(open(manifest, encoding="utf-8-sig")).get("name"))
+except (OSError, ValueError, AttributeError): name = ""
+folder = posixpath.normpath(folder or ".")
+mine = ([p for p in now if inside(p) == folder and p.get("name") == name] or [p for p in now if inside(p) == folder]
+        or [p for p in now if name and p.get("name") == name])[:1]
+urls = [u for u in (git("config", "--get", f"remote.{remote}.url"), git("remote", "get-url", remote)) if u]
+here = {named(u) for u in urls}
+rose = version != published
+raised = [p for p in mine if rose]
+if not raised and not any(named(field(p, "url")) in here for p in now): sys.exit(0)
+listing = git("ls-remote", remote)   # every branch and tag that is there now
+if listing is None: end("unknown", f"the branches and tags of {clean(remote)} cannot be read, and marketplace.json installs from them")
+there = {line.split("\t")[1] for line in listing.splitlines() if "\t" in line}
+branch = lambda ref: f"refs/heads/{ref}" in there
+exists = lambda ref: branch(ref) or f"refs/tags/{ref}" in there
+DEPLOY = "/harness-devtools:plugin-deploy"
+push = ""
+for p in mine:
+    who, url, ref, sha = clean(text(p.get("name"))), field(p, "url"), field(p, "ref"), field(p, "sha")
+    own = named(url) in here
+    if not own and rose:   # a repository that was renamed answers under its old name too, with the same branches and tags
+        other = git("ls-remote", url)
+        if other is None: end("unknown", f"marketplace.json installs {who} from {clean(url)}, and that cannot be read: is it this repository?")
+        own = bool(other) and other == listing
+        if not own: say("note", f"marketplace.json installs {who} from {clean(url)}, which is another repository than {clean(remote)}: this push does not publish it there")
+    if not own: break
+    tag = f"{who}-v{version}"
+    if rose and not (branch(ref) and ref != tag and not sha):   # a branch moves with the push, as a path does
+        if with_tag != "yes":
+            end("refused", f"marketplace.json installs {who} from {clean(sha or ref)}, so the new version reaches users with the tag {tag}, which has to arrive together with this commit. Publish it with {DEPLOY}: it sets the tag in the entry and pushes both at once")
+        todo = [f'"version" to {version}'] if text(p.get("version")) != version else []
+        if ref != tag: todo.append(f'"source.ref" to {tag}')
+        if inside(p) != folder: todo.append(f'"source.path" to {folder}')
+        if todo or sha:
+            end("refused", f"the plugin is {version or 'without a version'}, and marketplace.json still installs {clean(sha or ref)} as {clean(text(p.get('version'))) or 'no version'}. In the entry of {who}"
+                + (" set " + " and ".join(todo) if todo else "") + ((", and" if todo else "") + ' take "sha" out' if sha else ""))
+        push = tag
+    elif ref == tag and not exists(tag):
+        if with_tag != "yes":
+            end("refused", f"marketplace.json installs {who} from the tag {tag}, and {clean(remote)} does not have it. Publish it with {DEPLOY}, which pushes the commit and the tag at once")
+        push = tag
+for p in now:   # the others, and this one when it stays at another tag
+    who, ref = clean(text(p.get("name"))), field(p, "ref")
+    if not ref or ref == push or exists(ref) or named(field(p, "url")) not in here: continue
+    missing = f"marketplace.json installs {who} from {clean(ref)}, and {clean(remote)} does not have it"
+    if was.get(text(p.get("name"))) == p["source"]: say("note", f"{missing}: nobody can install {who} now. Publish it with {DEPLOY}"); continue
+    end("refused", f"{missing}: after this push nobody could install {who}. " + ("Name a tag that is there" if p in mine else f"Publish {who} first with {DEPLOY}; its commit and this one go out together"))
+if push: say("tag", push)
 PY
 }
 
@@ -131,21 +184,25 @@ while [ $# -gt 0 ]; do
   shift 2
 done
 
-# entry_names_release <root> <commit> <note>: the version rose. Sets PUSH_TAG when the plugin is installed from a tag of this
-# repository and the entry names the one of the new version; ends the check when it names another.
-entry_names_release() {
-  local remote row kind name version ref sha tag
-  remote=${BASE%%/*}; git -C "$1" config --get "remote.$remote.url" >/dev/null 2>&1 || remote=origin
-  row=$(entry_pin "$1" "$2" "$remote" "$NOWREL" "$MANIFEST_NOW") || unknown "what .claude-plugin/marketplace.json installs for this plugin cannot be read"
-  [ -n "$row" ] || return 0
-  IFS='|' read -r kind name version ref sha <<<"$row"
-  [ "$kind" = pinned ] || unknown "marketplace.json installs $name from this folder of another repository than $remote: a push here does not publish it"
-  tag="$name-v$nowv"
-  if [ "$version" != "$nowv" ] || [ "$ref" != "$tag" ] || [ -n "$sha" ]; then
-    refused "the plugin is $nowv, and marketplace.json still installs $(printf '%s' "${sha:-$ref}" | cut -c1-60) as ${version:-no version}. In the entry of $name set \"version\" to $nowv and \"source.ref\" to $tag${sha:+, and take \"sha\" out}$3"
+# check_tags <root> <base commit> <head> <version> <published version> <note>: ends the check when this push would leave an entry of
+# marketplace.json with a tag that is not on the remote. Sets PUSH_TAG when the caller has to push the tag of this plugin too.
+check_tags() {
+  local remote rows word line
+  remote=${BASE%%/*}
+  if ! git -C "$1" config --get "remote.$remote.url" >/dev/null 2>&1; then
+    remote=origin
+    [ "$(git -C "$1" remote | grep -c .)" != 1 ] || remote=$(git -C "$1" remote)
   fi
-  [ "$WITH_TAG" = yes ] || refused "marketplace.json installs $name from the tag $tag, which has to arrive together with this commit. Publish it with /harness-devtools:plugin-deploy, which pushes both at once$3"
-  PUSH_TAG=$tag
+  rows=$(entry_tags "$1" "$2" "$3" "$remote" "$NOWREL" "$MANIFEST_NOW" "$4" "$5") || unknown "what .claude-plugin/marketplace.json installs cannot be read"
+  while IFS='|' read -r word line; do
+    case "$word" in
+      '') ;;
+      tag) PUSH_TAG=$line ;;
+      note) echo "note: $line" ;;
+      refused) refused "$line$6" ;;
+      *) unknown "$line" ;;
+    esac
+  done <<<"$rows"
 }
 
 publish() {
@@ -192,7 +249,7 @@ publish() {
       xyz "$wasv" || { [ "$nowkind$waskind" = nonenone ] || unknown "the version of the published plugin cannot be read, or '$wasv' is not x.y.z"; }
     fi
   fi
-  if [ "$nowv" != "$wasv" ]; then entry_names_release "$root" "$head" "$dirty"; fi
+  check_tags "$root" "$base" "$head" "$nowv" "$wasv" "$dirty"
   if [ "$nowkind$waskind" = nonenone ]; then say ok "this plugin pins no binary"; return 0; fi
   xyz "$nowv" || unknown "the plugin version '$nowv' is not x.y.z"
   case "$nowkind/$waskind" in
