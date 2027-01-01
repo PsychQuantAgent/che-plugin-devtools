@@ -118,16 +118,21 @@ grep -rn "try!" Sources/  # 不安全的 try
 
 #### 由 AI 自己同意的參數（各語言）
 ```bash
-# 第一個有結果、第二個沒有：同意是 AI 填的，本人沒有被問
-git grep -niE '(confirm|confirmed|force|approved)("|: *(z\.|\{|bool))' -- '*.swift' '*.py' '*.ts' '*.js'
-git grep -niE 'elicit' -- '*.swift' '*.py' '*.ts' '*.js'
+# 只是找候選：有結果不一定是問題，沒有結果也不代表沒有
+git grep -niE '(confirm|force|approve|dry_?run)[a-z_]*["'"'"']?\??(:|,|=)' -- '*.swift' '*.py' '*.ts' '*.tsx' '*.js' '*.mjs'
+git grep -niE 'elicit' -- '*.swift' '*.py' '*.ts' '*.tsx' '*.js' '*.mjs'
 ```
+
+再逐一看每個工具的輸入參數與說明，這兩種都列為問題：
+
+- 有 `confirm` 這類參數，而且用它決定要不要執行。別的工具有用 elicitation，不代表這個工具也有。
+- 照 [先問本人](../../rules/mcp-asking-first.md) 的表應該要問，卻沒有問。
 
 #### 常見問題
 | 問題 | 建議 |
 |------|------|
 | `try!` 使用 | 改用 `try` + error handling |
-| 用 `confirm` 這類參數當作同意 | 改由 server 問本人，見 [先問本人](../../rules/mcp-asking-first.md) |
+| 用 `confirm` 這類參數當作同意，或該問而沒問 | 改由 server 問本人，見 [先問本人](../../rules/mcp-asking-first.md) |
 | 硬編碼字串 | 提取為常數 |
 | 缺少註解 | 為 public API 加入文檔註解 |
 

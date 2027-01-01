@@ -97,7 +97,7 @@ grep -E 'name:.*"[a-z_]+"' $1/Sources/*/Server.swift | sed 's/.*name: *"\([^"]*\
 | `update_*`, `edit_*`, `complete_*`, `copy_*`, `move_*` | 修改 | 生命週期測試 |
 | `delete_*`, `remove_*` | 刪除 | 生命週期測試 |
 
-會先問本人的工具另外測 [先問本人](../../rules/mcp-asking-first.md#測試) 列的情況。不要替本人設定自動同意來讓測試通過。
+**會先問本人的工具不在 Phase 2 實際呼叫**：本人按同意就真的做了，例如寄信或登出。改成檢查專案的測試有沒有涵蓋 [先問本人](../../rules/mcp-asking-first.md#測試) 列的每一種情況，清單的測試狀態寫「看專案的測試」，缺的列進報告。不要替本人設定自動同意。
 
 ### Step 3: 產生 Tool 清單
 

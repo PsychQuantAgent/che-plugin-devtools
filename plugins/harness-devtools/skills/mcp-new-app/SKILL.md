@@ -27,6 +27,7 @@ disable-model-invocation: true
 ```
 TaskCreate(name="collect_info", description="Phase 0: 確認專案名稱 + 收集資訊 + 確認位置")
 TaskCreate(name="look_up_current", description="Phase 0.5: 用 livedocs 讀官方 README，查套件名稱、最新版本與寫法")
+TaskCreate(name="tools_that_ask", description="Phase 0.6: 列出打算做的工具，決定哪些要先問本人")
 TaskCreate(name="create_structure", description="Phase 1: 建立專案結構（Package.swift + Sources + Tests + mcpb）")
 TaskCreate(name="setup_git_and_mcpb", description="Phase 2: Git init + .gitignore + .gitattributes + mcpb/manifest + PRIVACY + README + CHANGELOG + LICENSE")
 TaskCreate(name="check_idle_cpu", description="Phase 2.5: 建置骨架，量閒置 60 秒的 CPU，門檻 0.01%（#119）")
@@ -84,9 +85,15 @@ TaskCreate(name="report", description="Phase 3: 完成報告")
 
 ---
 
-## Phase 0.6: 會改變什麼的工具
+## Phase 0.6: 哪些工具要先問本人
 
-先列出打算做的工具，看有沒有需要先問本人的（影響連線或服務、收不回來、影響別人）。有的話照 [先問本人](../../rules/mcp-asking-first.md) 設計：由 server 用 elicitation 問，不設 `confirm` 參數。只讀取的 server 略過這一步。
+列出打算做的工具，照 [先問本人](../../rules/mcp-asking-first.md) 的表逐一判斷，把結果告訴使用者。都不用問就略過下面。
+
+有要問的：
+
+- 由 server 用 elicitation 問，不設 `confirm` 參數。下面的範本沒有示範這一段，寫法照 Phase 0.5 讀到的 SDK 說明。
+- README 寫明它擋不住什麼。
+- 測試照規則的「測試」一節。
 
 ---
 
