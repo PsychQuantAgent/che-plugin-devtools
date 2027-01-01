@@ -5,7 +5,7 @@
 # version: when only the binary pin changes, no installed plugin is replaced, and the new binary reaches nobody. When only
 # the plugin changes, the binary is released again under the new number, so there is never a number that names nothing.
 #
-#   plugin-release-check.sh publish --plugin-dir <dir> [--base <ref>] [--repo <owner/repo>] [--release-checked]
+#   plugin-release-check.sh publish --plugin-dir <dir> [--base <ref>] [--repo <owner/repo>] [--release-checked] [--with-tag]
 #   plugin-release-check.sh next    --version <x.y.z> --new-pin <x.y.z> [--plugin-dir <dir> [--base <ref>]]
 #   plugin-release-check.sh ships   --repo <owner/repo>
 #
@@ -18,6 +18,12 @@
 #               files is missing. A wrapper that would fall back to the last release does not make up for a missing one
 #   1  unknown  it could not be decided. Not a pass. When only the repository of a wrapper is missing, --repo gives it
 #   2  usage
+#   A marketplace can install a plugin from a tag of its own repository (#135): `source` is a git-subdir with the url of this
+#   repository, the folder of the plugin, and `ref` or `sha`. A raised version reaches nobody then until the entry names the
+#   new tag, and nobody can install the plugin while that tag is not on the remote. So when the version rose:
+#   - the entry has to hold the new version and the tag <plugin>-v<version>: refused otherwise, with what to set
+#   - the commit and the tag have to go out in one push. The caller says with --with-tag that it does so, and gets a second
+#     line, `PUSH_WITH_TAG: <tag>`. Without it the answer is refused: a push of the commit alone breaks every installation
 # next prints the plugin version that goes with a new pin, which is the pin itself. --version is the one in the manifest now.
 #   The manifest may have the new number already, when only its pin is behind. With --plugin-dir that is accepted as long as
 #   the published plugin (<base>, by default the branch's upstream) is below it.
@@ -35,8 +41,8 @@ set +e
 export GIT_OPTIONAL_LOCKS=0   # git status must not write the index of the user
 TMP=""; trap '[ -z "$TMP" ] || rm -rf "$TMP"' EXIT
 
-usage() { printf 'plugin-release-check: %s\nusage: plugin-release-check.sh publish --plugin-dir D [--base REF] [--repo O/R] [--release-checked] | next --version V --new-pin N [--plugin-dir D] | ships --repo O/R\n' "$1" >&2; exit 2; }
-say() { printf 'PUBLISH: %s — %s\n' "$1" "$2"; }
+usage() { printf 'plugin-release-check: %s\nusage: plugin-release-check.sh publish --plugin-dir D [--base REF] [--repo O/R] [--release-checked] [--with-tag] | next --version V --new-pin N [--plugin-dir D] | ships --repo O/R\n' "$1" >&2; exit 2; }
+say() { printf 'PUBLISH: %s — %s\n' "$1" "$2"; [ "$1" != ok ] || [ -z "$PUSH_TAG" ] || printf 'PUSH_WITH_TAG: %s\n' "$PUSH_TAG"; }
 unknown() { say unknown "$1"; exit 1; }
 refused() { say refused "$1"; exit 3; }
 version_of() { python3 -I -c 'import json,sys
@@ -78,10 +84,45 @@ state() {
 export_tree() { mkdir -p "$3" && git -C "$1" ls-tree -r "$2" | grep '^160000 ' > "$3/.gitlinks"; [ -s "$3/.gitlinks" ] || rm -f "$3/.gitlinks"
   [ -d "$3" ] && GIT_INDEX_FILE="$TMP/index" git -C "$1" read-tree "$2" && GIT_INDEX_FILE="$TMP/index" git -C "$1" checkout-index -a -q --prefix="$3/"; }
 
+# entry_pin <root> <commit> <remote> <folder> <manifest>: what marketplace.json of a commit installs for the plugin of this folder,
+# when that is a tag or a commit of this repository: `pinned|<plugin>|<version>|<ref>|<sha>`. `elsewhere|<plugin>` when the entry
+# names the same folder of another repository. Nothing for every other source, a path above all. Exit 1: it cannot be read.
+entry_pin() {
+  git -C "$1" cat-file -e "$2:.claude-plugin/marketplace.json" 2>/dev/null || return 0
+  git -C "$1" show "$2:.claude-plugin/marketplace.json" > "$TMP/marketplace.json" || return 1
+  python3 -I - "$TMP/marketplace.json" "$5" "$4" "$(git -C "$1" config --get "remote.$3.url")" "$(git -C "$1" remote get-url "$3" 2>/dev/null)" <<'PY'
+import json, re, sys
+def place(url):   # one spelling for https, ssh:// and scp addresses of a repository
+    url = re.sub(r"\.git$", "", url.strip().rstrip("/"))
+    url = re.sub(r"^[A-Za-z][A-Za-z0-9+.-]*://([^/@]*@)?", "", url)
+    url = re.sub(r"^[^/@:]+@([^/:]+):", r"\1/", url)
+    return ("github.com/" + url if re.fullmatch(r"[\w.-]+/[\w.-]+", url) else url).lower()
+text = lambda v: v if isinstance(v, str) else ""
+try:
+    name = json.load(open(sys.argv[2], encoding="utf-8"))["name"]
+    entries = [p for p in json.load(open(sys.argv[1], encoding="utf-8"))["plugins"] if p.get("name") == name]
+except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    sys.exit(1)
+for entry in entries[:1]:
+    s = entry.get("source")
+    if not isinstance(s, dict) or s.get("source") != "git-subdir" or text(s.get("path")).strip("/").removeprefix("./") != sys.argv[3]:
+        break
+    ref, sha = text(s.get("ref")), text(s.get("sha"))
+    if not ref and not sha:
+        break
+    fields = [name, text(entry.get("version")), ref, sha]
+    if any(re.search(r"[|\x00-\x1f\x7f]", f) for f in fields):
+        sys.exit(1)
+    here = {place(u) for u in sys.argv[4:] if u}
+    print("|".join(["pinned", *fields]) if place(text(s.get("url"))) in here else f"elsewhere|{name}")
+PY
+}
+
 cmd="${1:-}"; [ $# -gt 0 ] && shift
-CHECKED=no; DIR=""; BASE=""; VERSION=""; NEW=""; REPO=""
+PUSH_TAG=""; WITH_TAG=no; CHECKED=no; DIR=""; BASE=""; VERSION=""; NEW=""; REPO=""
 while [ $# -gt 0 ]; do
   if [ "$1" = --release-checked ]; then CHECKED=yes; shift; continue; fi
+  if [ "$1" = --with-tag ]; then WITH_TAG=yes; shift; continue; fi
   [ $# -ge 2 ] && [ -n "$2" ] || usage "$1 needs a value"
   case "$1" in
     --plugin-dir) DIR=$2 ;; --base) BASE=$2 ;; --version) VERSION=$2 ;; --new-pin) NEW=$2 ;; --repo) REPO=$2 ;;
@@ -89,6 +130,23 @@ while [ $# -gt 0 ]; do
   esac
   shift 2
 done
+
+# entry_names_release <root> <commit> <note>: the version rose. Sets PUSH_TAG when the plugin is installed from a tag of this
+# repository and the entry names the one of the new version; ends the check when it names another.
+entry_names_release() {
+  local remote row kind name version ref sha tag
+  remote=${BASE%%/*}; git -C "$1" config --get "remote.$remote.url" >/dev/null 2>&1 || remote=origin
+  row=$(entry_pin "$1" "$2" "$remote" "$NOWREL" "$MANIFEST_NOW") || unknown "what .claude-plugin/marketplace.json installs for this plugin cannot be read"
+  [ -n "$row" ] || return 0
+  IFS='|' read -r kind name version ref sha <<<"$row"
+  [ "$kind" = pinned ] || unknown "marketplace.json installs $name from this folder of another repository than $remote: a push here does not publish it"
+  tag="$name-v$nowv"
+  if [ "$version" != "$nowv" ] || [ "$ref" != "$tag" ] || [ -n "$sha" ]; then
+    refused "the plugin is $nowv, and marketplace.json still installs $(printf '%s' "${sha:-$ref}" | cut -c1-60) as ${version:-no version}. In the entry of $name set \"version\" to $nowv and \"source.ref\" to $tag${sha:+, and take \"sha\" out}$3"
+  fi
+  [ "$WITH_TAG" = yes ] || refused "marketplace.json installs $name from the tag $tag, which has to arrive together with this commit. Publish it with /harness-devtools:plugin-deploy, which pushes both at once$3"
+  PUSH_TAG=$tag
+}
 
 publish() {
   local dir rel root base head was wasv waskind now nowv nowkind rows asset repo pin src from names checked=0 mrel MANIFEST_NOW changed open="" dirty="" tree treenow="" kept=""
@@ -99,6 +157,7 @@ publish() {
   rel=${rel%/}
   [ -z "$rel" ] || rel=$(git -C "$root" -c core.quotePath=false ls-files --full-name -- ":(icase,literal)$rel" 2>/dev/null | head -1 | cut -c1-"${#rel}") || rel=""
   [ -n "$rel" ] || rel=$(git -C "$dir" rev-parse --show-prefix | sed 's#/$##')
+  NOWREL=$rel
   if [ -z "$BASE" ]; then
     BASE=$(git -C "$root" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null) || unknown "this branch has no upstream to compare with; give --base"
   fi
@@ -133,6 +192,7 @@ publish() {
       xyz "$wasv" || { [ "$nowkind$waskind" = nonenone ] || unknown "the version of the published plugin cannot be read, or '$wasv' is not x.y.z"; }
     fi
   fi
+  if [ "$nowv" != "$wasv" ]; then entry_names_release "$root" "$head" "$dirty"; fi
   if [ "$nowkind$waskind" = nonenone ]; then say ok "this plugin pins no binary"; return 0; fi
   xyz "$nowv" || unknown "the plugin version '$nowv' is not x.y.z"
   case "$nowkind/$waskind" in

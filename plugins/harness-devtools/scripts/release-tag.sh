@@ -8,7 +8,7 @@
 # Usage:
 #   release-tag.sh --dir <version-root> --commit <rev> --name-style v|plugin
 #                  [--plugin <name>] [--remote <remote>] [--expect <x.y.z>]
-#                  [--at-bump] [--dry-run]
+#                  [--at-bump] [--with-branch <branch>] [--dry-run]
 #
 #   --dir         directory whose version files are read (a plugin directory, or
 #                 a binary repo's root); must be inside a git work tree
@@ -34,6 +34,12 @@
 #                 the run is unreadable (21): a guessed commit is never tagged.
 #                 Later commits that change --dir are counted in a note, since
 #                 the tag will not include them.
+#   --with-branch push --commit to this branch and the tag in one `git push --atomic`:
+#                 both arrive or neither does (#135). For a plugin whose marketplace
+#                 entry installs this very tag: between two pushes nobody could
+#                 install it. When the push fails, the tag this run created is
+#                 removed again, because a commit that is rebased afterwards is
+#                 another commit. Without it only the tag is pushed.
 #   --dry-run     resolve the version and print the decision line; create nothing
 #
 # Version sources — a CLOSED list of seven, read relative to --dir. Do not add an
@@ -83,7 +89,8 @@
 #
 # Exit codes:
 #   0   tagged and pushed (status tagged), the remote already has this tag on
-#       this commit (status exists), or --dry-run (status dry-run)
+#       this commit (status exists), or --dry-run (status dry-run). With
+#       --with-branch the remote's branch has --commit as well
 #   10  a tag with this name already points at another commit (status
 #       not-bumped): this version was released before, or an earlier release
 #       stopped after its tag was pushed. Nothing is created or moved.
@@ -93,19 +100,20 @@
 #       determine the commit that set the version (status unreadable)
 #   30  the remote could not be queried, the push failed, or the pushed tag is
 #       not on the remote afterwards (status push-failed). A local tag is kept so
-#       the printed retry command works. Also when the remote's push URL differs
+#       the printed retry command works (not with --with-branch). Also when the remote's push URL differs
 #       from its fetch URL — checked before anything is created or pushed.
 #   2   usage error
 #
-# Never moves or deletes a tag and never uses --force: a wrong tag on the remote
-# is the user's call to remove.
+# Never moves a tag, never deletes one that was there before this run or that is on
+# the remote, and never uses --force: a wrong tag on the remote is the user's call
+# to remove.
 set -u
 
 PROG="release-tag.sh"
 SEMVER_RE='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 die_usage() { printf '%s: %s\n' "$PROG" "$1" >&2; exit 2; }
 
-DIR=""; COMMIT=""; STYLE=""; PLUGIN=""; REMOTE="origin"; EXPECT=""; AT_BUMP=0; DRY=0
+DIR=""; COMMIT=""; STYLE=""; PLUGIN=""; REMOTE="origin"; EXPECT=""; BRANCH=""; AT_BUMP=0; DRY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dir)        [ $# -ge 2 ] || die_usage "--dir needs a value";        DIR=$2; shift 2 ;;
@@ -114,6 +122,7 @@ while [ $# -gt 0 ]; do
     --plugin)     [ $# -ge 2 ] || die_usage "--plugin needs a value";     PLUGIN=$2; shift 2 ;;
     --remote)     [ $# -ge 2 ] || die_usage "--remote needs a value";     REMOTE=$2; shift 2 ;;
     --expect)     [ $# -ge 2 ] || die_usage "--expect needs a value";     EXPECT=$2; shift 2 ;;
+    --with-branch) [ $# -ge 2 ] && [ -n "$2" ] || die_usage "--with-branch needs a value"; BRANCH=$2; shift 2 ;;
     --at-bump)    AT_BUMP=1; shift ;;
     --dry-run)    DRY=1; shift ;;
     *)            die_usage "unknown argument: $1" ;;
@@ -134,6 +143,9 @@ fi
 case "$REMOTE" in ''|-*|*[!A-Za-z0-9._/-]*) die_usage "--remote is not a valid remote name" ;; esac
 if [ -n "$EXPECT" ]; then
   [[ "$EXPECT" =~ $SEMVER_RE ]] || die_usage "--expect must be x.y.z (optionally -pre)"
+fi
+if [ -n "$BRANCH" ]; then
+  git check-ref-format "refs/heads/$BRANCH" || die_usage "--with-branch is not a valid branch name"
 fi
 [ -d "$DIR" ] || die_usage "--dir is not a directory: $DIR"
 
@@ -584,7 +596,8 @@ RETRY="git -C $(printf '%q' "$TOP") push --no-follow-tags $REMOTE refs/tags/$NAM
 push_failed() {
   echo "RELEASE_TAG: push-failed $LINE_TAIL"
   echo "$PROG: $1" >&2
-  echo "$PROG: retry with: $RETRY" >&2
+  if [ -z "$BRANCH" ]; then echo "$PROG: retry with: $RETRY" >&2
+  else echo "$PROG: bring $BRANCH up to date with '$REMOTE' if it moved, then run this again" >&2; fi
   exit 30
 }
 # the commit a remote tag points at (peeled for annotated tags); empty when absent
@@ -596,10 +609,22 @@ remote_target() {
   printf '%s\n' "${peeled:-$direct}"
 }
 
+# the commit the branch of --with-branch has on the remote; empty when it is not there
+remote_branch() {
+  local out
+  out=$(git -C "$TOP" ls-remote "$REMOTE" "refs/heads/$BRANCH") || return 1
+  printf '%s\n' "$out" | awk -v n="refs/heads/$BRANCH" '$2==n{print $1}'
+}
+
 # ---- 2. does the tag already exist? remote first, then local ----
 REMOTE_AT=$(remote_target) || push_failed "cannot query remote '$REMOTE'"
 if [ -n "$REMOTE_AT" ]; then
   if [ "$REMOTE_AT" = "$TARGET" ]; then
+    # the tag is there, so the branch can go alone: the entry names a tag that exists
+    if [ -n "$BRANCH" ] && [ "$(remote_branch)" != "$SHA" ]; then
+      git -C "$TOP" push --no-follow-tags "$REMOTE" "$SHA:refs/heads/$BRANCH" >&2 && [ "$(remote_branch)" = "$SHA" ] \
+        || push_failed "$NAME is on '$REMOTE' already, and the push of $BRANCH failed"
+    fi
     echo "RELEASE_TAG: exists $LINE_TAIL"
     exit 0
   fi
@@ -615,13 +640,24 @@ if [ -n "$LOCAL_AT" ] && [ "$LOCAL_AT" != "$TARGET" ]; then
 fi
 
 # ---- 3. create (unless a local tag on this commit is waiting to be pushed), push, read back ----
+CREATED=""
 if [ -z "$LOCAL_AT" ]; then
   git -C "$TOP" tag -a "$NAME" -m "$LABEL $VERSION" "$TARGET" \
     || { echo "RELEASE_TAG: push-failed $LINE_TAIL"; echo "$PROG: git tag failed" >&2; exit 30; }
+  CREATED=1
 fi
 # --no-follow-tags: an explicit refspec does not switch off push.followTags, which would
 # also send every other local annotated tag reachable from this one (#42 verify R8)
-git -C "$TOP" push --no-follow-tags "$REMOTE" "refs/tags/$NAME" >&2 || push_failed "git push of $NAME to '$REMOTE' failed"
+if [ -n "$BRANCH" ]; then
+  git -C "$TOP" push --atomic --no-follow-tags "$REMOTE" "$SHA:refs/heads/$BRANCH" "refs/tags/$NAME" >&2 || {
+    # the tag is taken back only when the remote answers that it does not have it
+    if [ -n "$CREATED" ] && REMOTE_AT=$(remote_target) && [ -z "$REMOTE_AT" ]; then git -C "$TOP" tag -d "$NAME" >/dev/null; fi
+    push_failed "git push of $BRANCH and $NAME to '$REMOTE' failed; neither was pushed"
+  }
+  [ "$(remote_branch)" = "$SHA" ] || push_failed "$BRANCH is not on '$REMOTE' at $(git -C "$TOP" rev-parse --short "$SHA") after the push"
+else
+  git -C "$TOP" push --no-follow-tags "$REMOTE" "refs/tags/$NAME" >&2 || push_failed "git push of $NAME to '$REMOTE' failed"
+fi
 AFTER=$(remote_target) || push_failed "cannot read $NAME back from '$REMOTE'"
 [ "$AFTER" = "$TARGET" ] || push_failed "$NAME is not on '$REMOTE' at $SHORT after the push"
 echo "RELEASE_TAG: tagged $LINE_TAIL"

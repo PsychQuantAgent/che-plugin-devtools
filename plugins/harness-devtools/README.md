@@ -212,7 +212,7 @@ helper 的用法：
 
 ```bash
 bash scripts/release-tag.sh --dir <版本根目錄> --commit HEAD --name-style v|plugin [--plugin <name>] \
-     [--remote <remote>] [--expect <x.y.z>] [--at-bump] [--dry-run]
+     [--remote <remote>] [--expect <x.y.z>] [--at-bump] [--with-branch <branch>] [--dry-run]
 # → RELEASE_TAG: <tagged|exists|not-bumped|mismatch|unreadable|push-failed|dry-run> name=… commit=… version=… sources=…
 ```
 
@@ -231,7 +231,8 @@ bash scripts/release-tag.sh --dir <版本根目錄> --commit HEAD --name-style v
   - `mcp-deploy`、`cli-deploy`：固定 `v<version>`（wrapper 從 `releases/download/v<version>/…` 下載）。
   - `plugin-update`、`plugin-deploy`：只看佈局。plugin 目錄就是 git repo 的根目錄（repo 本身就是 plugin）→ `v<version>`；其他一律 `<plugin>-v<version>`，例如本 repo 的 `harness-devtools-v<version>`，binary repo 裡的 `./plugin` 是 `<plugin>-v<version>`（`v<version>` 留給 binary 的 release）。不看 marketplace 列了幾個 plugin，所以多加一個 plugin 不會改變既有 plugin 的 tag 名稱。
 - **結束碼**：0 已打或已存在 / 10 同名 tag 已在另一個 commit 上（這個版本以前發過，或上次發版推完 tag 就停了；不移動）/ 20 來源不一致 / 21 讀不出或判斷不了 / 30 推送失敗（印重跑指令），或 push URL 指向別的 repo（什麼都沒推，沒有重跑指令，要先改 remote 設定）/ 2 引數錯誤。
-- 不移動、不刪除 tag，不用 `--force`。
+- **commit 與 tag 一起推（`--with-branch`，#135）**：marketplace 的 entry 用 `ref` 指定 tag 時，使用者裝到的就是那個 tag。分兩次推的話，中間沒有人裝得起來，所以 `plugin-deploy` Step 7 用 `git push --atomic` 一次推出去，不看上面的開關，Step 7.5 跳過。推不成時兩者都沒有出去，這次建立的本機 tag 也會拿掉：rebase 之後是另一個 commit，舊的 tag 不能留著。
+- 不移動 tag；不刪除原本就有的或已經在 remote 上的 tag；不用 `--force`。
 
 `plugin-update`、`plugin-deploy` 沒打成 tag 不中止（branch 已推送）；`mcp-deploy`、`cli-deploy` 沒打成就不建 release——沒有 tag 時 GitHub 會在 main 上自動建一個，那正是 #42 要避免的情況。
 
