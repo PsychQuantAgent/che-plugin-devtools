@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 規則 `rules/app-standard.md`：macOS App 的標準安排，以 Orca 為標竿。App 裝在 `/Applications`，命令與輔助 App 包在裡面；plugin 安裝 App 時要指定位置、沿用已裝的那一份，不能寫入時停下（#127）。
+
+### Changed
+
+- `app-update`：首次安裝放 `/Applications`，不再優先選個人資料夾。已經裝在「應用程式」資料夾的沿用原位置（#127）。
+
 ## [3.2.0] - 2026-12-31
 
 ### Added
