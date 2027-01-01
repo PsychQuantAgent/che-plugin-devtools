@@ -56,6 +56,7 @@ swiftly run swift build -c release --swift-sdk x86_64-swift-linux-musl --show-bi
 |---|---|
 | `no such module 'CryptoKit'`、`'Darwin'`、`'Glibc'` | 程式還不支援，做 `swift-devtools:swift-linux-port` |
 | `compiled module was created by a different version of the compiler` | 用到 Xcode 的 `swift`，或工具鏈與 SDK 版本不同，回第 1 步 |
+| `no such module 'Testing'` 或 `'XCTest'` | 這個 SDK 不含測試的函式庫，測試編不進來。在有 Swift 的 Linux 容器裡跑 `swift test`，做法在 `swift-devtools:swift-linux-port` 第 5 步 |
 | 連結時找不到 `-l…` | 用到系統的 C 函式庫。SDK 只附 libxml2、zlib、curl 等少數幾個，其餘要自己編成靜態的 |
 
 ### 3. 去掉除錯資訊

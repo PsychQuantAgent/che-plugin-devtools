@@ -61,7 +61,9 @@ import Musl
 #endif
 ```
 
-行為也可能不同而編得過。這三點要讀程式才看得到，逐一確認：
+行為也可能不同而編得過。這幾點要讀程式才看得到，逐一確認：
+
+- **含 CRLF 的文字**：`text.components(separatedBy: "\n")` 在 macOS 切得開，在 Linux 整段不切；`text.range(of: "\n")` 則是 macOS 找不到、Linux 找得到（Swift 6.4.1 實測）。要在兩邊相同，改用 `text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)`。讀使用者的檔案時特別要查：`grep -rn 'separatedBy: "\\n"' Sources`。
 
 - 檔名的大小寫：macOS 預設不分，Linux 分。靠不分大小寫才找得到檔的程式會失敗。
 - 檔名的 Unicode 形式：macOS 可能交還分解的形式（e 加重音），Linux 照存的位元組。比較檔名前先統一形式。
@@ -88,6 +90,8 @@ docker run --rm -v "$PWD:/src" swift:6.2 bash -c 'cp -r /src /work && cd /work &
 
 - 映像檔的版本用專案的最低版本，或和使用者的工具鏈相同。
 - 複製到 `/work` 再編，才不會把 Linux 的 `.build` 寫進 Mac 的目錄。
+- 容器裡預設是 root，權限擋不住它：測「沒有權限的檔」的測試會失敗。改用一般帳號跑（`useradd -m tester`，再 `su tester -c …`）。
+- 失敗時先分清楚是程式還是測試的問題。常見的是測試自己靠 macOS 的行為：資料夾列出的順序、檔名的重音形式、只有 macOS 有的檔案屬性。
 - 停在下載相依套件而主機上網正常時，是容器的網路，不是程式。換個網路或先在主機下載好再掛進去。
 - 沒有容器時，用 `swift-devtools:swift-linux-build` 至少確認編得過，並照實說測試沒有在 Linux 上跑。
 
