@@ -13,7 +13,7 @@ allowed-tools: Read, Bash, Grep, Glob, AskUserQuestion, TaskCreate, TaskUpdate
 
 ## 步驟
 
-用 `TaskCreate` 建立下面的工作，一列一項。
+用 `TaskCreate` 建立下面的工作，一列一項；這個 session 沒有 `TaskCreate` 時，照順序逐項做並回報。
 
 | # | 工作 | 類型 |
 |---|---|---|
@@ -64,11 +64,17 @@ swiftly run swift build -c release --swift-sdk x86_64-swift-linux-musl --show-bi
 帶除錯資訊的檔很大：有 Foundation 的工具實測 162 MB，去掉後約 60 MB，gzip 之後約 23 MB。用工具鏈自己的 `llvm-objcopy`，macOS 的 `strip` 不認得 Linux 的檔：
 
 ```bash
-OUT=dist/linux-x86_64; mkdir -p "$OUT"
-BIN="$(swiftly run swift build -c release --swift-sdk x86_64-swift-linux-musl --show-bin-path "+$V")"
-swiftly run llvm-objcopy --strip-all "$BIN/<名稱>" "$OUT/<名稱>" "+$V"
-file "$OUT/<名稱>"
+NAME=<名稱>
+for ARCH in x86_64 aarch64; do
+  BIN="$(swiftly run swift build -c release --swift-sdk "$ARCH-swift-linux-musl" --show-bin-path "+$V")"
+  mkdir -p "dist/linux-$ARCH"
+  swiftly run llvm-objcopy --strip-all "$BIN/$NAME" "dist/linux-$ARCH/$NAME" "+$V"
+  file "dist/linux-$ARCH/$NAME"
+done
 ```
+
+`dist/` 不該進版本控制，`.gitignore` 沒有就提醒使用者。
+
 
 `file` 要印出 `ELF 64-bit`、正確的架構與 `statically linked`。要留著除錯資訊查當機時，把沒有去掉的那一份另外收好。
 
@@ -77,12 +83,15 @@ file "$OUT/<名稱>"
 ⚠️ **這一步不可跳過。** 編得過不代表跑得起來。測的是第 3 步之後、真的要交給使用者的那一份。
 
 ```bash
-container run --rm -v "$PWD/dist:/d" docker.io/library/alpine:3 /d/linux-aarch64/<名稱> --version
-container run --rm -v "$PWD/dist:/d" docker.io/library/debian:12-slim /d/linux-aarch64/<名稱> --version
-container run --rm --arch amd64 -v "$PWD/dist:/d" docker.io/library/debian:12-slim /d/linux-x86_64/<名稱> --version
+for IMAGE in alpine:3 debian:12-slim; do
+  container run --rm --arch arm64 -v "$PWD/dist/linux-aarch64:/d" "docker.io/library/$IMAGE" "/d/$NAME" --version
+  container run --rm --arch amd64 -v "$PWD/dist/linux-x86_64:/d" "docker.io/library/$IMAGE" "/d/$NAME" --version
+done
+# 一個真的會讀檔的命令：把資料也掛進去，只比標準輸出（container 的進度訊息在標準錯誤）
+container run --rm --arch arm64 -v "$PWD/dist/linux-aarch64:/d" -v "<資料目錄>:/data" docker.io/library/alpine:3 "/d/$NAME" <命令> /data > linux.txt
 ```
 
-- 用 Docker 時把 `container` 換成 `docker`，`--arch amd64` 換成 `--platform linux/amd64`。Apple Silicon 的 Mac 靠 Rosetta 跑 x86-64 的那一行。
+- 用 Docker 時把 `container` 換成 `docker`，`--arch amd64` 換成 `--platform linux/amd64`。Apple Silicon 的 Mac 靠 Rosetta 跑 x86-64 的那幾行。
 - Alpine 與 Debian 各跑一次：前者用 musl，後者用 glibc，都能跑才表示真的不依賴系統。
 - `--version` 之外，再跑**至少一個真的會讀檔、有輸出的命令**，和 macOS 版的輸出比對，相同才算過。檔案裡放中文與重音字母。
 - 沒有容器時，找一台 Linux（`ssh`）跑；都沒有就回報「沒有在 Linux 上執行過」，不要說已經完成。

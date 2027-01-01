@@ -4,7 +4,7 @@ description: |
   用官方工具安裝、更新或切換 Swift：macOS 與 Linux 用 swiftly，Windows 用 winget；也安裝 Static Linux SDK，並讓它和 Swift 的版本相同。
   Use when: 「安裝 Swift」「裝 swift sdk」「切換 Swift 版本」「更新 Swift」「install Swift」「swiftly」「swift: command not found」，或編譯時說 SDK 和編譯器的版本不合。只裝 Xcode 不適用。
 argument-hint: "[版本，例如 6.4.4；不寫就用最新的穩定版]"
-allowed-tools: Read, Bash, AskUserQuestion, WebFetch
+allowed-tools: Read, Bash, AskUserQuestion, WebFetch, TaskCreate, TaskUpdate
 ---
 
 # 安裝 Swift
@@ -21,7 +21,7 @@ allowed-tools: Read, Bash, AskUserQuestion, WebFetch
 
 ## 步驟
 
-用 `TaskCreate` 建立下面的工作，一列一項。
+用 `TaskCreate` 建立下面的工作，一列一項；這個 session 沒有 `TaskCreate` 時，照順序逐項做並回報。
 
 | # | 工作 | 跳過條件 |
 |---|---|---|
