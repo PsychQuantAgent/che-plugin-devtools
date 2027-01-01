@@ -19,7 +19,7 @@ claude plugin install swift-devtools@che-plugin-devtools
 | [`doc-guardian`](plugins/doc-guardian) | 2.0.2 | 文件紀律守門：CHANGELOG / README / CLAUDE.md / wiki 不准落後於 code（4 skills + 3 hooks）|
 | [`swift-devtools`](plugins/swift-devtools) | 0.1.0 | Swift 語言本身的工作：安裝與切換、支援 Linux、在 Mac 上編 Linux 執行檔（3 個技能）|
 
-兩者互補：**harness-devtools 管「怎麼把東西發布出去」，doc-guardian 管「發布時文件要對」。**
+分工：**harness-devtools 管「怎麼把東西發布出去」，doc-guardian 管「發布時文件要對」，swift-devtools 管 Swift 語言本身。**
 
 ## 為什麼是獨立 marketplace
 

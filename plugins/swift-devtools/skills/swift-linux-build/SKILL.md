@@ -9,7 +9,7 @@ allowed-tools: Read, Bash, Grep, Glob, AskUserQuestion, TaskCreate, TaskUpdate
 
 # 在 Mac 上編 Linux 的執行檔
 
-編出來的檔不依賴系統的任何函式庫，連 C 函式庫都包在裡面，所以同一個檔在 Debian、Alpine、Fedora 與 WSL 都能跑。
+編出來的檔不依賴系統的任何函式庫，連 C 函式庫都包在裡面，所以同一個檔在 Debian、Alpine、Fedora 與 WSL 都能跑。限制是不能用 `dlopen`：執行時才載入外掛或動態函式庫的程式不適用。
 
 ## 步驟
 
@@ -30,24 +30,26 @@ swiftly list
 swift sdk list
 ```
 
-要有一個版本**同時**出現在兩份清單，例如 `Swift 6.4.1` 與 `swift-6.4.1-RELEASE_static-linux-0.1.0`。下面把它叫 `V`。沒有的話先做 `swift-devtools:swift-install` 第 4 步。Xcode 的 `swift` 不能用，版本號相同也一樣。
+要有一個版本**同時**出現在兩份清單，例如 `Swift 6.4.1` 與 `swift-6.4.1-RELEASE_static-linux-0.1.0`。下面把版本叫 `V`，把第二份清單裡的全名叫 `SDK`。沒有的話先做 `swift-devtools:swift-install` 第 4 步。Xcode 的 `swift` 不能用，版本號相同也一樣。
 
 ### 2. 兩個架構各編一次
 
 ```bash
 V=6.4.1
-swiftly run swift build -c release --swift-sdk x86_64-swift-linux-musl "+$V"
-swiftly run swift build -c release --swift-sdk aarch64-swift-linux-musl "+$V"
+SDK=swift-6.4.1-RELEASE_static-linux-0.1.0
+swiftly run swift build -c release --swift-sdk "$SDK" --triple x86_64-swift-linux-musl "+$V"
+swiftly run swift build -c release --swift-sdk "$SDK" --triple aarch64-swift-linux-musl "+$V"
 ```
 
 - 第一次會連相依套件一起編，一個架構約幾分鐘。兩個不要同時編，它們共用 `.build`。
+- SDK 寫全名。只寫 `--swift-sdk x86_64-swift-linux-musl` 時，裝了兩版 SDK 就會失敗，或挑到另一版。
 - 只編一個 product 時加 `--product <名稱>`。
 - `+版本` 只影響這一次，不改使用者的預設版本。
 
 **執行檔在哪裡，問 SwiftPM，不要寫死路徑。** 位置會隨 Swift 的版本改變：官方說明寫 `.build/x86_64-swift-linux-musl/release/`，6.4 實際在 `.build/out/Products/Release-staticlinux-x86_64/`；`.build/release` 只指到最後編的那一個架構。
 
 ```bash
-swiftly run swift build -c release --swift-sdk x86_64-swift-linux-musl --show-bin-path "+$V"
+swiftly run swift build -c release --swift-sdk "$SDK" --triple x86_64-swift-linux-musl --show-bin-path "+$V"
 ```
 
 編譯失敗時看第一個 `error:`：
@@ -66,12 +68,14 @@ swiftly run swift build -c release --swift-sdk x86_64-swift-linux-musl --show-bi
 ```bash
 NAME=<名稱>
 for ARCH in x86_64 aarch64; do
-  BIN="$(swiftly run swift build -c release --swift-sdk "$ARCH-swift-linux-musl" --show-bin-path "+$V")"
+  BIN="$(swiftly run swift build -c release --swift-sdk "$SDK" --triple "$ARCH-swift-linux-musl" --show-bin-path "+$V")"
   mkdir -p "dist/linux-$ARCH"
   swiftly run llvm-objcopy --strip-all "$BIN/$NAME" "dist/linux-$ARCH/$NAME" "+$V"
   file "dist/linux-$ARCH/$NAME"
 done
 ```
+
+**有資源檔的程式**：`$BIN` 裡有 `*.bundle` 或 `*.resources` 時，一起複製到執行檔旁邊。少了它，執行檔照樣編得出來、`--version` 也正常，讀資源時才當掉。
 
 `dist/` 不該進版本控制，`.gitignore` 沒有就提醒使用者。
 
@@ -91,9 +95,9 @@ done
 container run --rm --arch arm64 -v "$PWD/dist/linux-aarch64:/d" -v "<資料目錄>:/data" docker.io/library/alpine:3 "/d/$NAME" <命令> /data > linux.txt
 ```
 
-- 用 Docker 時把 `container` 換成 `docker`，`--arch amd64` 換成 `--platform linux/amd64`。Apple Silicon 的 Mac 靠 Rosetta 跑 x86-64 的那幾行。
+- 用 Docker 時把 `container` 換成 `docker`，`--arch amd64`、`--arch arm64` 換成 `--platform linux/amd64`、`--platform linux/arm64`。Apple Silicon 的 Mac 靠 Rosetta 跑 x86-64 的那幾行。
 - Alpine 與 Debian 各跑一次：前者用 musl，後者用 glibc，都能跑才表示真的不依賴系統。
-- `--version` 之外，再跑**至少一個真的會讀檔、有輸出的命令**，和 macOS 版的輸出比對，相同才算過。檔案裡放中文與重音字母。
+- `--version` 之外，再跑**至少一個真的會讀檔、有輸出的命令**，和 macOS 版的輸出比對，相同才算過。檔案裡放中文與重音字母。有資源檔時，選一個會讀到它的命令。
 - 沒有容器時，找一台 Linux（`ssh`）跑；都沒有就回報「沒有在 Linux 上執行過」，不要說已經完成。
 
 ### 5. 回報
@@ -104,8 +108,8 @@ container run --rm --arch arm64 -v "$PWD/dist/linux-aarch64:/d" -v "<資料目�
 
 這個 skill 只產出檔案，不發布。放進 GitHub Release 之前：
 
-- 一個架構一個檔，檔名寫明系統與架構，例如 `tool-linux-x86_64`。
+- 一個架構一個檔，檔名寫明系統與架構，例如 `tool-linux-x86_64`。有資源檔時，和執行檔包成一個 `tar.gz`。
 - Linux 沒有 Apple 的簽章與公證。下載端至少要核對 SHA-256，而那個值要放在下載端**自己的**程式或 lock 檔裡，不能只和執行檔放在同一個地方。
 - 版本要和 macOS 版相同，從同一個 commit 編。
 
-建立與發布命令列工具的整個流程在 `harness-devtools:cli-deploy`。
+新建命令列工具用 `harness-devtools:cli-new-app`，發布 macOS 版用 `harness-devtools:cli-deploy`；Linux 的檔要自己加進那個 release。

@@ -4,7 +4,7 @@ description: |
   讓只能在 macOS 編譯的 Swift package 也能在 Linux 編譯與執行：找出 CryptoKit、Darwin、AppKit 這類 Linux 沒有的東西，改成兩邊都能用，並在 Linux 上實際測試。
   Use when: 「讓這個 Swift 程式支援 Linux」「port to Linux」「no such module 'CryptoKit'」「no such module 'Darwin'」「在 Linux 編不過」。程式已經支援、只要產出執行檔時用 swift-linux-build。
 argument-hint: "[package 的路徑]"
-allowed-tools: Read, Edit, Bash, Grep, Glob, AskUserQuestion, TaskCreate, TaskUpdate
+allowed-tools: Read, Write, Edit, Bash, Grep, Glob, AskUserQuestion, TaskCreate, TaskUpdate
 ---
 
 # 讓 Swift package 支援 Linux
