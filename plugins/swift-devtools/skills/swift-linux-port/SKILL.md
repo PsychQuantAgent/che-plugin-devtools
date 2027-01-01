@@ -1,0 +1,99 @@
+---
+name: swift-linux-port
+description: |
+  讓只能在 macOS 編譯的 Swift package 也能在 Linux 編譯與執行：找出 CryptoKit、Darwin、AppKit 這類 Linux 沒有的東西，改成兩邊都能用，並在 Linux 上實際測試。
+  Use when: 「讓這個 Swift 程式支援 Linux」「port to Linux」「no such module 'CryptoKit'」「no such module 'Darwin'」「在 Linux 編不過」。程式已經支援、只要產出執行檔時用 swift-linux-build。
+argument-hint: "[package 的路徑]"
+allowed-tools: Read, Edit, Bash, Grep, Glob, AskUserQuestion, TaskCreate, TaskUpdate
+---
+
+# 讓 Swift package 支援 Linux
+
+## 先判斷值不值得做
+
+主程式靠 AppKit、SwiftUI、EventKit、ApplicationServices 這類框架才有意義時（視窗、行事曆、輔助使用權限），整個程式移不過去。回報這一點就停下；能移的只有不碰那些框架的部分，要不要拆出來由使用者決定。
+
+## 步驟
+
+用 `TaskCreate` 建立下面的工作，一列一項。
+
+| # | 工作 | 類型 |
+|---|---|---|
+| 1 | 找出 Linux 沒有的東西 | 機械 |
+| 2 | **⚠️ 逐一決定怎麼改** | **判斷** |
+| 3 | 修改，差異集中在一個檔 | 判斷 |
+| 4 | macOS 上測試全過 | 驗證 |
+| 5 | Linux 上編譯與測試 | 驗證 |
+
+### 1. 找出 Linux 沒有的東西
+
+```bash
+grep -rnE '^[[:space:]]*(@preconcurrency )?import ' Sources Tests Package.swift | sed 's/.*import //' | sort | uniq -c
+grep -rnE 'Darwin\.|os\(macOS\)|canImport|_np\(|st_[amc]timespec|autoreleasepool|DispatchSource\.makeFileSystem' Sources Tests
+```
+
+這兩行只是找位置。有結果的檔要打開讀那一段，再決定怎麼改；沒有列出來的差異由編譯器在第 5 步指出。
+
+### 2. 逐一決定怎麼改
+
+| 在 macOS 上用的 | 在 Linux 上 |
+|---|---|
+| `import CryptoKit` | 加 [swift-crypto](https://github.com/apple/swift-crypto)，`#if canImport(CryptoKit)` 用前者、否則 `import Crypto`，API 相同。只用到 SHA-256 而不想多一個相依套件時，可以自己寫一份，用標準的測試向量比對 |
+| `import Darwin`，或寫死前綴的 `Darwin.read(…)` | 檔案已經 `import Foundation` 時，寫 `Foundation.read(…)`，macOS、glibc、musl 三種都能編。不 import Foundation 時用下面的寫法 |
+| `stat` 的 `st_mtimespec`、`st_ctimespec` | `st_mtim`、`st_ctim` |
+| `renamex_np(…, RENAME_EXCL)`（不蓋掉既有的檔） | `link` 之後 `unlink`，或 glibc 的 `renameat2`。**不要改成先檢查再 `rename`**：中間別的程式可能建立那個檔 |
+| `URLSession`、`URLRequest` | 多一行 `#if canImport(FoundationNetworking)` / `import FoundationNetworking` / `#endif` |
+| `autoreleasepool { }` | 沒有。Linux 上直接執行內容 |
+| `os.Logger`、`OSLog` | 沒有。用 [swift-log](https://github.com/apple/swift-log)，或寫到標準錯誤 |
+| Keychain、`Security`、TCC 權限 | 沒有對應的。問使用者 Linux 上要怎麼做，不自己決定把密碼改存成檔案 |
+| `Process` 執行 `/usr/bin/…`、`codesign`、`defaults`、`open` | 路徑或工具不同。用 `/usr/bin/env` 找，或標明這個功能只有 macOS 有 |
+| 路徑 `~/Library/…` | 依 XDG：`$XDG_DATA_HOME`、`$XDG_CONFIG_HOME`、`$XDG_CACHE_HOME` |
+
+直接 import C 函式庫時，**musl 也要寫**。Static Linux SDK 用的是 musl，只寫 `os(Linux)` 加 `Glibc` 會編不過：
+
+```swift
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
+```
+
+行為也可能不同而編得過。這三點要讀程式才看得到，逐一確認：
+
+- 檔名的大小寫：macOS 預設不分，Linux 分。靠不分大小寫才找得到檔的程式會失敗。
+- 檔名的 Unicode 形式：macOS 可能交還分解的形式（e 加重音），Linux 照存的位元組。比較檔名前先統一形式。
+- `contentsOfDirectory` 的順序：兩邊都不保證，Linux 上常常不是字母順序。輸出要固定時自己排序。
+
+### 3. 修改
+
+- 差異集中在**一個檔**（例如 `Platform.swift`），其他檔呼叫它，不要在各處加 `#if`。
+- `Package.swift` 的 `platforms:` 只列 Apple 平台，Linux 不用寫，也不會被擋。
+- 只有 macOS 才有的功能，在 Linux 上明確失敗並說明原因，不要安靜地略過。
+
+### 4. macOS 上測試全過
+
+`swift test`。改寫成兩種做法的地方（例如自己寫的 SHA-256），Linux 用的那一份也要在 macOS 上測到，和原本的結果比對。
+
+### 5. Linux 上編譯與測試
+
+⚠️ **編得過不算完成，測試要在 Linux 上跑。** 有 Docker 或 Apple 的 `container` 時：
+
+```bash
+container run --rm -c 4 -m 8g -v "$PWD:/src" docker.io/library/swift:6.2 bash -c 'cp -r /src /work && cd /work && rm -rf .build && swift test'
+docker run --rm -v "$PWD:/src" swift:6.2 bash -c 'cp -r /src /work && cd /work && rm -rf .build && swift test'
+```
+
+- 映像檔的版本用專案的最低版本，或和使用者的工具鏈相同。
+- 複製到 `/work` 再編，才不會把 Linux 的 `.build` 寫進 Mac 的目錄。
+- 停在下載相依套件而主機上網正常時，是容器的網路，不是程式。換個網路或先在主機下載好再掛進去。
+- 沒有容器時，用 `swift-devtools:swift-linux-build` 至少確認編得過，並照實說測試沒有在 Linux 上跑。
+
+## 完成前確認
+
+- [ ] macOS 上 `swift test` 全過
+- [ ] Linux 上 `swift test` 全過，或寫明哪些沒跑、為什麼
+- [ ] `grep -rn 'import Glibc' Sources` 的每一處旁邊都有 `Musl`
+- [ ] README 寫了支援哪些系統，以及哪些功能只有 macOS 有
