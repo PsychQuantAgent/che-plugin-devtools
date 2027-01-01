@@ -81,7 +81,8 @@ import Musl
 - **含 CRLF 的文字**：`text.components(separatedBy: "\n")` 在 macOS 切得開，在 Linux 整段不切；`text.range(of: "\n")` 則是 macOS 找不到、Linux 找得到（Swift 6.4.1 實測）。要在兩邊相同，改用 `text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)`。讀使用者的檔案時特別要查：`grep -rn 'separatedBy: "\\n"' Sources`。
 
 - 檔名的大小寫：macOS 預設不分，Linux 分。靠不分大小寫才找得到檔的程式會失敗。是程式還是檔名寫錯，要看使用者已經有的檔案：先找完全相同的名稱，找不到才接受大小寫不同的，並告訴使用者。
-- 檔名的 Unicode 形式：macOS 可能交還分解的形式（e 加重音），Linux 照存的位元組。比較檔名前先統一形式。
+- 檔名的 Unicode 形式：macOS 可能交還分解的形式（e 加重音），例如經過 `URL(fileURLWithPath:)` 之後；Linux 照存的位元組。比較檔名前，兩邊都先轉成同一種（`precomposedStringWithCanonicalMapping`）。使用者的資料檔裡若記著檔名，同一份檔在兩個系統上都要試。
+- **時區**：精簡的 Linux（容器常見）沒有時區資料。這時 `TZ` 或 `/etc/localtime` 又指定了時區，靜態編譯的執行檔一用 `DateFormatter` 就會當掉（結束碼 133；Swift 6.4.1 實測）。改用 `TimeZone.secondsFromGMT(for:)` 加 `Calendar(identifier: .gregorian)` 的 `dateComponents`，自己組字串。查：`grep -rn 'DateFormatter\|ISO8601' Sources`。
 - `contentsOfDirectory` 的順序：兩邊都不保證，Linux 上常常不是字母順序。輸出要固定時自己排序；macOS 的輸出順序也會跟著變，要告訴使用者。
 
 ### 3. 修改

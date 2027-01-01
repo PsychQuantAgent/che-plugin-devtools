@@ -91,6 +91,8 @@ for IMAGE in alpine:3 debian:12-slim; do
   container run --rm --arch arm64 -v "$PWD/dist/linux-aarch64:/d" "docker.io/library/$IMAGE" "/d/$NAME" --version
   container run --rm --arch amd64 -v "$PWD/dist/linux-x86_64:/d" "docker.io/library/$IMAGE" "/d/$NAME" --version
 done
+# 會寫出時間的命令，在沒有時區資料而指定了時區的系統上跑一次：結束碼 133 是當掉，做法見 swift-linux-port 的「時區」
+container run --rm --arch arm64 -e TZ=Asia/Taipei -v "$PWD/dist/linux-aarch64:/d" docker.io/library/alpine:3 "/d/$NAME" <命令>; echo "exit $?"
 # 一個真的會讀檔的命令：把資料也掛進去，只比標準輸出（container 的進度訊息在標準錯誤）
 container run --rm --arch arm64 -v "$PWD/dist/linux-aarch64:/d" -v "<資料目錄>:/data" docker.io/library/alpine:3 "/d/$NAME" <命令> /data > linux.txt
 ```
