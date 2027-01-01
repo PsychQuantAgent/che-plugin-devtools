@@ -97,6 +97,8 @@ grep -E 'name:.*"[a-z_]+"' $1/Sources/*/Server.swift | sed 's/.*name: *"\([^"]*\
 | `update_*`, `edit_*`, `complete_*`, `copy_*`, `move_*` | 修改 | 生命週期測試 |
 | `delete_*`, `remove_*` | 刪除 | 生命週期測試 |
 
+會先問本人的工具另外測 [先問本人](../../rules/mcp-asking-first.md#測試) 列的情況。不要替本人設定自動同意來讓測試通過。
+
 ### Step 3: 產生 Tool 清單
 
 ```markdown

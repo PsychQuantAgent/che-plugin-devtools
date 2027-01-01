@@ -116,10 +116,18 @@ grep -rn "hardcode\|HARDCODE" Sources/
 grep -rn "try!" Sources/  # 不安全的 try
 ```
 
+#### 由 AI 自己同意的參數（各語言）
+```bash
+# 第一個有結果、第二個沒有：同意是 AI 填的，本人沒有被問
+git grep -niE '(confirm|confirmed|force|approved)("|: *(z\.|\{|bool))' -- '*.swift' '*.py' '*.ts' '*.js'
+git grep -niE 'elicit' -- '*.swift' '*.py' '*.ts' '*.js'
+```
+
 #### 常見問題
 | 問題 | 建議 |
 |------|------|
 | `try!` 使用 | 改用 `try` + error handling |
+| 用 `confirm` 這類參數當作同意 | 改由 server 問本人，見 [先問本人](../../rules/mcp-asking-first.md) |
 | 硬編碼字串 | 提取為常數 |
 | 缺少註解 | 為 public API 加入文檔註解 |
 

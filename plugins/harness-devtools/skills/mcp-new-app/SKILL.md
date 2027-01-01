@@ -84,6 +84,12 @@ TaskCreate(name="report", description="Phase 3: 完成報告")
 
 ---
 
+## Phase 0.6: 會改變什麼的工具
+
+先列出打算做的工具，看有沒有需要先問本人的（影響連線或服務、收不回來、影響別人）。有的話照 [先問本人](../../rules/mcp-asking-first.md) 設計：由 server 用 elicitation 問，不設 `confirm` 參數。只讀取的 server 略過這一步。
+
+---
+
 ## Phase 1: 建立專案結構
 
 根據選擇的語言，建立對應的專案結構。
