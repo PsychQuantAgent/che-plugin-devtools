@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.0] - 2027-01-02
+
 ### Added
 
-- 規則 `rules/mcp-asking-first.md`：MCP 工具要做收不回來、影響連線或影響別人的事之前，由 server 用 elicitation 問本人，不用 AI 自己能填的 `confirm` 參數。`mcp-new-app`、`mcp-upgrade`、`mcp-test` 都連到它；`mcp-upgrade` 會找出既有的這種參數（#132）。
+- 規則 `rules/mcp-asking-first.md`：MCP 工具要做收不回來、影響連線或影響別人的事之前，由 server 用 elicitation 問本人，不用 AI 自己能填的 `confirm` 參數。`mcp-new-app`、`mcp-upgrade`、`mcp-test` 都連到它；`mcp-upgrade` 會檢查既有的工具有沒有這種參數、該問的有沒有問；`mcp-test` 不實際呼叫會問本人的工具，改看專案的測試有沒有涵蓋（#132）。
 
 ## [3.3.0] - 2027-01-01
 

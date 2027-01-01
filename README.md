@@ -15,7 +15,7 @@ claude plugin install swift-devtools@che-plugin-devtools
 
 | Plugin | 版本 | 做什麼 |
 |---|---|---|
-| [`harness-devtools`](plugins/harness-devtools) | 3.3.0 | 外掛、MCP、Swift CLI 和 iOS／macOS App 的開發與發布（34 個技能）|
+| [`harness-devtools`](plugins/harness-devtools) | 3.4.0 | 外掛、MCP、Swift CLI 和 iOS／macOS App 的開發與發布（34 個技能）|
 | [`doc-guardian`](plugins/doc-guardian) | 2.0.2 | 文件紀律守門：CHANGELOG / README / CLAUDE.md / wiki 不准落後於 code（4 skills + 3 hooks）|
 | [`swift-devtools`](plugins/swift-devtools) | 0.1.0 | Swift 語言本身的工作：安裝與切換、支援 Linux、在 Mac 上編 Linux 執行檔（3 個技能）|
 
