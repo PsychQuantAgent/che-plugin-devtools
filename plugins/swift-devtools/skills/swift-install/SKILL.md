@@ -75,6 +75,8 @@ curl -fsSL --compressed https://www.swift.org/api/v1/install/releases.json | jq 
 
 - `swiftly init` 會改 shell 的啟動檔，讓新開的終端機用它裝的 `swift`。使用者不想改時加 `--no-modify-profile`。
 - `swiftly init` 會順便裝最新版。只要某一版時用 `swiftly init --skip-install`，再 `swiftly install <版本>`；第一個裝的自動成為預設。
+- 裝完要讀 `env.sh` 才找得到 `swiftly`，用 bash 或 zsh 讀；Ubuntu 的 `sh` 會說 `Bad substitution`。
+- Linux 上缺系統套件時，`swiftly install` 的結束碼是 1，但工具鏈可能已經裝好（實測如此）。看 `swiftly list`；把它列出的套件裝上之後，不必重裝。
 - 它問的問題，讀不到回答時一律當成「好」。所以要先問過使用者，不要靠它自己的提示。
 
 **已經有 swiftly**：
