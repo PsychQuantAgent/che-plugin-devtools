@@ -67,6 +67,21 @@ UP=$(printf '%s' "$P" | tr '[:lower:]' '[:upper:]')
 if [ -d "$UP" ]; then state 1.4.0 2.1.0; run publish --plugin-dir "$UP" --base published; want "the folder is written in other letters: the published plugin is still found" 3 "did not rise"; fi
 
 echo "== a plugin that the marketplace installs from a tag of this repository (#135)"
+# macOS has Python 3.9, which refuses an f-string with its own quote, a backslash or a comment inside the braces. A newer one takes them
+OUT=$(python3 -I - "$H" <<'PY'
+import io, re, sys, tokenize
+if sys.version_info < (3, 12): sys.exit()   # this one refuses them itself, and the cases below fail
+for block in re.findall(r"<<'PY'\n(.*?)\nPY\n", open(sys.argv[1], encoding="utf-8").read(), re.S):
+    open_ = []
+    for t in tokenize.generate_tokens(io.StringIO(block).readline):
+        kind = tokenize.tok_name[t.type]
+        quote = re.sub("^[A-Za-z]*", "", t.string) if kind in ("FSTRING_START", "STRING") else ""
+        if open_ and (quote[:1] == open_[-1][:1] != "" or quote and "\\" in t.string): print(f"{t.start[0]}: {t.line.strip()[:160]}")
+        if kind == "FSTRING_START": open_.append(quote)
+        if kind == "FSTRING_END": open_.pop()
+PY
+); RC=$?
+if [ "$RC$OUT" = 0 ]; then ok "the program is written for Python 3.9 too"; else bad "the program does not run on Python 3.9" "$OUT"; fi
 # spec-example: release-of-a-pinned-plugin / what may be pushed
 SRV="$T/srv/o/mp.git"; mkdir -p "$T/srv/new"; git init -q --bare -b main "$SRV"; ln -s "$SRV" "$T/srv/new/renamed.git"   # a folder in the place of GitHub
 git init -q --bare -b main "$T/srv/o/fork.git"; mkdir "$T/srv/x"; ln -s "$T/srv/o/fork.git" "$T/srv/x/mp.git"   # another owner's repository of the same name
@@ -130,10 +145,15 @@ moved() { run publish --plugin-dir "$T/mp/plugins/clam" --base tagged ${1:+"$1"}
 moved --with-tag; want "the folder was renamed in the same version: the entry keeps the old one" 0 "PUBLISH: ok"; no_tag_line "…no tag"
 market '"./plugins/tool"' "\"version\":\"1.0.0\",\"source\":$(source_at "$MINE" plugins/clam ',"ref":"shell-v1.0.0"')"; commit movedentry
 moved --with-tag; want "…and the new one is refused, since the tag does not have it" 3 "from the folder plugins/clam of shell-v1.0.0, which does not have it"
-moved;            want "…also when the caller pushes no tag" 3 "until shell has a higher version"
+moved;            want "…also when the caller pushes no tag" 3 "goes into the entry with the next version"
 run publish --plugin-dir "$P" --base tagged; want "…and when another plugin is published" 3 "after this push nobody could install shell"
 market '"./plugins/tool"' "\"version\":\"1.0.0\",\"source\":$(source_at "$MINE" plugins/clam ",\"sha\":\"$(G rev-parse tagged)\"")"; commit movedsha
 moved;            want "…and when it names the commit" 3 "which does not have it"
+out_() { run publish --plugin-dir "$T/mp/plugins/clam" --base HEAD; }
+market '"./plugins/tool"' "\"version\":\"1.0.0\",\"source\":$(source_at "$MINE" plugins/clam ',"ref":"shell-v1.0.0"')"; commit movedout
+out_;             want "…and when that is published already, it is said" 0 "nobody can install shell. Set \"source.path\" to the folder that it has"
+git clone -q --depth 2 --no-tags "file://$T/mp" "$T/shallow" 2>/dev/null; git -C "$T/shallow" remote set-url origin "$SRV"
+run publish --plugin-dir "$T/shallow/plugins/clam" --base HEAD~1; want "…and a clone without the commit of the tag says that it did not look" 0 "so it was not checked whether it has the folder"; rm -rf "$T/shallow"
 market '"./plugins/tool"' "\"version\":\"1.0.0\",\"source\":$(source_at "$MINE" plugins/clam ',"ref":"main"')"; commit movedmain
 moved;            want "…and the branch that is pushed has it" 0 "PUBLISH: ok"
 printf '{"name":"shell","version":"1.1.0"}\n' > "$T/mp/plugins/clam/.claude-plugin/plugin.json"; market '"./plugins/tool"' "\"version\":\"1.1.0\",\"source\":$(source_at "$MINE" plugins/clam ',"ref":"shell-v1.1.0"')"; commit movedraised
@@ -176,6 +196,11 @@ for latest in ',"ref":"main"' ''; do for first in stable latest; do   # neither 
   printf '{"name":"fx-mp","plugins":[{"name":"one","source":%s},{"name":"other","source":%s}]}\n' "$a" "$b" > "$T/mp/.claude-plugin/marketplace.json"; commit channels; pinned tagged --with-tag
   want "one entry follows the default branch${latest:+ by name} and another a tag, $first first: as a path" 0 "PUBLISH: ok"; no_tag_line "…no tag"
 done; done
+for first in stable latest; do
+  a="\"name\":\"stable\",\"source\":$(source_at "$MINE" plugins/shell ',"ref":"shell-v1.0.0"')"; b="\"name\":\"latest\",\"source\":$(source_at "$MINE" plugins/shell ',"ref":"latest-v1.1.0"')"; [ "$first" = stable ] || { c=$a; a=$b; b=$c; }
+  printf '{"name":"fx-mp","plugins":[{%s},{%s}]}\n' "$a" "$b" > "$T/mp/.claude-plugin/marketplace.json"; commit tags; pinned tagged --with-tag
+  want "two entries with a tag, $first first: the one that has the new tag is published" 0 "PUSH_WITH_TAG: latest-v1.1.0"
+done
 printf '{"name":"fx-mp","metadata":{"pluginRoot":"./plugins"},"plugins":[{"name":"stable","version":"1.0.0","source":%s},{"name":"clam","source":"shell"}]}\n' "$OLD" > "$T/mp/.claude-plugin/marketplace.json"; commit root; pinned tagged; want "…and when the path starts at metadata.pluginRoot and the entry has another name" 0 "PUBLISH: ok"; no_tag_line "…no tag"
 ln -s ../market.json "$T/mp/link"; mv "$T/mp/.claude-plugin/marketplace.json" "$T/mp/market.json"; mv "$T/mp/link" "$T/mp/.claude-plugin/marketplace.json"
 entry() { printf '{"name":"shell","version":"%s"}\n' "$1" > "$SHELL_JSON"; market '"./plugins/tool"' "\"version\":\"$2\",\"source\":$(source_at "${4:-$MINE}" "${5:-plugins/shell}" "$3")"; commit entry; }
