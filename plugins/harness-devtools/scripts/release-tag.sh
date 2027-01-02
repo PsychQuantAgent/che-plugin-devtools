@@ -620,13 +620,21 @@ remote_branch() {
   printf '%s\n' "$out" | awk -v n="refs/heads/$BRANCH" '$2==n{print $1}'
 }
 
+# is the commit on that branch of the remote, at its tip or below it? Somebody can push on top at any moment.
+on_branch() {
+  local at
+  at=$(remote_branch) && [ -n "$at" ] || return 1
+  [ "$at" = "$SHA" ] && return 0
+  git -C "$TOP" fetch -q --no-tags "$REMOTE" "refs/heads/$BRANCH" 2>/dev/null && git -C "$TOP" merge-base --is-ancestor "$SHA" "$at" 2>/dev/null
+}
+
 # ---- 2. does the tag already exist? remote first, then local ----
 REMOTE_AT=$(remote_target) || push_failed "cannot query remote '$REMOTE'"
 if [ -n "$REMOTE_AT" ]; then
   if [ "$REMOTE_AT" = "$TARGET" ]; then
     # the tag is there, so the branch can go alone: the entry names a tag that exists
-    if [ -n "$BRANCH" ] && [ "$(remote_branch)" != "$SHA" ]; then
-      git -C "$TOP" push --no-follow-tags "$REMOTE" "$SHA:refs/heads/$BRANCH" >&2 || [ "$(remote_branch)" = "$SHA" ] \
+    if [ -n "$BRANCH" ] && ! on_branch; then
+      git -C "$TOP" push --no-follow-tags "$REMOTE" "$SHA:refs/heads/$BRANCH" >&2 || on_branch \
         || push_failed "$NAME is on '$REMOTE' already, and the push of $BRANCH failed"
     fi
     echo "RELEASE_TAG: exists $LINE_TAIL"
@@ -660,6 +668,7 @@ if [ -n "$BRANCH" ]; then
     if [ "$REMOTE_AT" != "$TARGET" ]; then
       # somebody else's tag of this name, or none: the one this run created would be in the way after a rebase
       [ -z "$CREATED" ] || git -C "$TOP" tag -d "$NAME" >/dev/null
+      if on_branch; then push_failed "git push of $NAME to '$REMOTE' failed; $BRANCH has the commit already, and the tag was not pushed"; fi
       push_failed "git push of $BRANCH and $NAME to '$REMOTE' failed; neither was pushed"
     fi
     echo "$PROG: git push ended with an error, and $BRANCH and $NAME are on '$REMOTE'" >&2
@@ -667,6 +676,10 @@ if [ -n "$BRANCH" ]; then
 else
   git -C "$TOP" push --no-follow-tags "$REMOTE" "refs/tags/$NAME" >&2 || push_failed "git push of $NAME to '$REMOTE' failed"
 fi
-AFTER=$(remote_target) || push_failed "cannot read $NAME back from '$REMOTE'"
+if ! AFTER=$(remote_target); then
+  [ -n "$BRANCH" ] || push_failed "cannot read $NAME back from '$REMOTE'"
+  # both or neither, and git said both
+  echo "$PROG: $BRANCH and $NAME were pushed; '$REMOTE' did not answer when they were read back" >&2; AFTER=$TARGET
+fi
 [ "$AFTER" = "$TARGET" ] || push_failed "$NAME is not on '$REMOTE' at $SHORT after the push"
 echo "RELEASE_TAG: tagged $LINE_TAIL"

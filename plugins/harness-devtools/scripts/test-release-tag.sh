@@ -716,13 +716,25 @@ check "…and that tag stays" "$(git -C "$W" tag -l v1.3.0)" v1.3.0
 git -C "$W" push -q origin v1.3.0; git --git-dir="$(git -C "$W" remote get-url origin)" update-ref refs/heads/main "$(git -C "$W" rev-parse HEAD~1)"; both
 check "the tag is there already → the branch follows, exit 0" "$RC" 0
 check "…and is at the commit" "$(on_remote "$W" main)" "$(git -C "$W" rev-parse HEAD)"
+# a rerun after both arrived, and somebody pushed on top
+git -C "$W-2" pull -q; put "$W-2" other3.txt x; commit "$W-2"; BEFORE=$(on_remote "$W" main); both
+check "both are there and the branch went on → exit 0" "$RC" 0; check "…and it stays" "$(on_remote "$W" main)" "$BEFORE"
+git -C "$W" pull -q --rebase origin main
+# only the tag is refused, and the branch has the commit already
+plugin_json "$W" "" 1.3.1; here "$W"; git -C "$W" push -q origin main; BARE=$(git -C "$W" remote get-url origin)
+printf '#!/bin/sh\ncase "$1" in refs/tags/*) exit 1 ;; esac\n' > "$BARE/hooks/update"; chmod 755 "$BARE/hooks/update"; both
+check "the remote refuses the tag → exit 30" "$RC" 30; has "…and that the branch has the commit already is said" "has the commit already"
+rm "$BARE/hooks/update"
+# push.followTags would send every other local tag as well
+git -C "$W" config push.followTags true; git -C "$W" tag -a private -m x; both; check "…without the hook it works" "$RC" 0
+check "…and no other tag goes along" "$(remote_commit "$W" private)" ""; git -C "$W" config --unset push.followTags
 # what the remote answers after a failed push decides what is said and whether the local tag may go
 mkdir "$T/bin"; REAL=$(command -v git)
 cat > "$T/bin/git" <<S
 #!/usr/bin/env bash
 case " \$* " in
-  *" push "*) case "\${PUSH_ENDS:-}" in lost) "$REAL" "\$@"; : > "$T/pushed"; exit 1 ;; silent) : > "$T/pushed"; exit 1 ;; esac ;;
-  *" ls-remote "*) [ "\${PUSH_ENDS:-}" != silent ] || [ ! -e "$T/pushed" ] || exit 1 ;;
+  *" push "*) [ "\${PUSH_ENDS:-}" != quiet ] || { "$REAL" "\$@"; : > "$T/pushed"; exit 0; }; case "\${PUSH_ENDS:-}" in lost) "$REAL" "\$@"; : > "$T/pushed"; exit 1 ;; silent) : > "$T/pushed"; exit 1 ;; esac ;;
+  *" ls-remote "*) case "\${PUSH_ENDS:-}" in silent|quiet) [ ! -e "$T/pushed" ] || exit 1 ;; esac ;;
 esac
 exec "$REAL" "\$@"
 S
@@ -731,6 +743,8 @@ with() { rm -f "$T/pushed"; PATH="$T/bin:$PATH" PUSH_ENDS=$1 both; }
 plugin_json "$W" "" 1.4.0; here "$W"; with lost
 check "the push arrives and ends with an error → exit 0" "$RC" 0
 check "…both are there" "$(on_remote "$W" main) $(remote_commit "$W" v1.4.0)" "$(git -C "$W" rev-parse HEAD) $(git -C "$W" rev-parse HEAD)"
+plugin_json "$W" "" 1.4.1; here "$W"; with quiet
+check "the push succeeds and the remote does not answer after it → exit 0" "$RC" 0; has "…and that is said" "did not answer when they were read back"
 plugin_json "$W" "" 1.5.0; here "$W"; BEFORE=$(on_remote "$W" main); with silent
 check "the remote does not answer after the push → exit 30" "$RC" 30
 has "…and that is said, not that nothing was pushed" "does not answer whether they arrived"

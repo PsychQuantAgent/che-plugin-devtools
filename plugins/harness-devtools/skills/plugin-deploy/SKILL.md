@@ -366,7 +366,7 @@ binary 對應的獨立 repo（如 `PsychQuant/che-word-mcp`）才是使用者主
 - version 已更新
 - description 與 plugin.json 一致
 - 如果是新 plugin，確認 entry 已存在
-- **`source` 是指向這個 repo 的 `git-subdir`，而且有 `ref` 或 `sha` 時（#135）**：使用者裝到的是它指定的 tag，不是預設 branch。把 `source.ref` 改成 `{plugin-name}-v{new_version}`；原本寫 `sha` 的，拿掉 `sha`，換成 `ref`。只升 `version` 而沒改 tag 名稱，使用者拿不到新版，Step 7 會擋下。`ref` 是 branch（例如 `main`）的不用改：它跟著 push 走
+- **`source` 是指向這個 repo 的 `git-subdir`，而且有 `ref` 或 `sha` 時（#135）**：使用者裝到的是它指定的 tag，不是預設 branch。把 `source.ref` 改成 `{plugin-name}-v{new_version}`；原本寫 `sha` 的，拿掉 `sha`，換成 `ref`。只升 `version` 而沒改 tag 名稱，使用者拿不到新版，Step 7 會擋下。`ref` 是 branch（例如 `main`）的不用改
 
 ### Step 7: Commit & Push
 
@@ -418,7 +418,7 @@ if [ "$BASE" = none ]; then git push -u origin HEAD; else git push origin "$DEFA
 - 30：沒推成功。`origin` 有新的 commit 時，先 `git pull --rebase origin <branch>` 再重跑。訊息說 `origin` 沒有回答有沒有收到時，直接重跑，它會先看 tag 在不在。
 - 2：引數不對，多半是 `{new_version}` 沒有填成 `x.y.z`。
 
-除了 30 說 tag 已經在 `origin` 上，或說 `origin` 沒有回答，這幾種情況 commit 與 tag 都沒有出去。
+commit 與 tag 都沒有出去，除非 30 的訊息說其中一個已經在 `origin` 上，或說 `origin` 沒有回答。
 
 檢查也看 marketplace.json 裡**別的** plugin：它的 entry 改成一個 `origin` 上還沒有的 tag 時不推，因為它的 commit 會跟著這次一起出去，然後沒有人裝得起它。先用 plugin-deploy 發布它，這個 plugin 的 commit 會一起推出去。兩個 plugin 的 tag 都還沒有時，先後發布都會被擋，要一次推完：跑過兩邊的 `plugin-release-check.sh publish … --with-tag`，除了對方的 tag 沒有別的問題，再打好兩個 tag，用 `git push --atomic origin HEAD:<branch> <tag> <tag>` 一次推。
 
