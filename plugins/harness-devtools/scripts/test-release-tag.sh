@@ -717,7 +717,8 @@ git -C "$W" push -q origin v1.3.0; git --git-dir="$(git -C "$W" remote get-url o
 check "the tag is there already → the branch follows, exit 0" "$RC" 0
 check "…and is at the commit" "$(on_remote "$W" main)" "$(git -C "$W" rev-parse HEAD)"
 # a rerun after both arrived, and somebody pushed on top
-git -C "$W-2" pull -q; put "$W-2" other3.txt x; commit "$W-2"; BEFORE=$(on_remote "$W" main); both
+git -C "$W-2" fetch -q; git -C "$W-2" reset -q --hard origin/main; put "$W-2" other3.txt x; commit "$W-2"; BEFORE=$(on_remote "$W" main)
+if [ "$BEFORE" = "$(git -C "$W" rev-parse HEAD)" ]; then bad "the branch of the remote goes on before the next case"; else ok "the branch of the remote goes on before the next case"; fi; both
 check "both are there and the branch went on → exit 0" "$RC" 0; check "…and it stays" "$(on_remote "$W" main)" "$BEFORE"
 git -C "$W" pull -q --rebase origin main
 # only the tag is refused, and the branch has the commit already
