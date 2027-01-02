@@ -37,9 +37,9 @@ TaskCreate(name="readme_freshness_gate", description="Step 2.6: README 是否跟
 TaskCreate(name="present_checklist", description="Step 3: 顯示結果，讓使用者決定繼續或修問題")
 TaskCreate(name="fix_issues", description="Step 4: 若使用者選修問題，處理 README/LICENSE/hooks 等")
 TaskCreate(name="version_bump", description="Step 5: 帶 binary 的 plugin 用那個 release 的號碼（#108），其他的 patch/minor/major bump plugin.json + marketplace.json + plugin 目錄下套件自己的版本檔（封閉列舉見 Step 5）")
-TaskCreate(name="update_marketplace_json", description="Step 6: 同步 marketplace.json 確認 version / description")
-TaskCreate(name="commit_and_push", description="Step 7: git add + commit + push")
-TaskCreate(name="tag_release", description="Step 7.5 (#42): git config harness-devtools.releaseTag 為 true（opt-in）時，push 後呼叫 scripts/release-tag.sh 打版號 tag 並推送；沒開或沒打成都不中止，結果寫進 Step 9 回報")
+TaskCreate(name="update_marketplace_json", description="Step 6: 同步 marketplace.json 確認 version / description；entry 指定了自己 repo 的 tag 時，也改成新版本的 tag（#135）")
+TaskCreate(name="commit_and_push", description="Step 7: git add + commit + push；entry 指定了 tag 時，commit 與 tag 一起推（#135）")
+TaskCreate(name="tag_release", description="Step 7.5 (#42): Step 7 已經連 tag 一起推時跳過。其他情況，git config harness-devtools.releaseTag 為 true（opt-in）時，push 後呼叫 scripts/release-tag.sh 打版號 tag 並推送；沒開或沒打成都不中止，結果寫進 Step 9 回報")
 TaskCreate(name="sync_and_reload", description="Step 8: claude plugin marketplace update + plugin update")
 TaskCreate(name="verify", description="Step 9: claude plugin list 驗證版本")
 ```
@@ -335,6 +335,8 @@ binary 對應的獨立 repo（如 `PsychQuant/che-word-mcp`）才是使用者主
 
 **plugin 帶有 binary 時，不問 patch／minor／major（#108）**：version 就是要一起出去的那個 binary release 的號碼（Step 2.5 查到的那一版），pin 也是同一個。那個號碼沒有大過已發布的 plugin version 時，先用 `/harness-devtools:mcp-deploy`（CLI 用 `cli-deploy`）以更大的號碼重新發布 binary；只改了 skill 也一樣。已經上架的 plugin 之後的每一版，由 `mcp-deploy`／`cli-deploy` 的最後一步更新，不必再跑 plugin-deploy。
 
+版本號已經在還沒推出去的 commit 裡升過時（例如 `plugin-update` 停下來請你改用這個 skill，#135），沿用那個號碼，不再升一次。
+
 其他 plugin 問使用者版本號要怎麼升：
 
 ```
@@ -364,6 +366,7 @@ binary 對應的獨立 repo（如 `PsychQuant/che-word-mcp`）才是使用者主
 - version 已更新
 - description 與 plugin.json 一致
 - 如果是新 plugin，確認 entry 已存在
+- **`source` 是指向這個 repo 的 `git-subdir`，而且有 `ref` 或 `sha` 時（#135）**：使用者裝到的是它指定的 tag，不是預設 branch。把 `source.ref` 改成 `{plugin-name}-v{new_version}`；原本寫 `sha` 的，拿掉 `sha`，換成 `ref`。只升 `version` 而沒改 tag 名稱，使用者拿不到新版，Step 7 會擋下。`ref` 是 branch（例如 `main`）的不用改。plugin 的資料夾改過名的，`source.path` 在這個新版本一起改：舊的 tag 裡只有舊資料夾，版本沒升就改會讓所有人裝不起來
 
 ### Step 7: Commit & Push
 
@@ -379,18 +382,49 @@ git add "plugins/{plugin-name}" ".claude-plugin/marketplace.json"
 git commit -m "release: {plugin-name} v{new_version} — {簡述變更}"
 # #108: a changed binary pin goes out only with a raised plugin version, and only to a release that exists.
 # The check reads the commit that is pushed, not the working tree.
+CHECK="${CLAUDE_PLUGIN_ROOT}/scripts/plugin-release-check.sh"; TAGGER="${CLAUDE_PLUGIN_ROOT}/scripts/release-tag.sh"   # 不帶 :?，skill 載入時才會被代換成 plugin 路徑（#39）
+[ -f "$CHECK" ] && [ -f "$TAGGER" ] || { echo "✗ Step 7: 找不到 $CHECK 或 $TAGGER — 沒有 push" >&2; exit 1; }
+BRANCH=$(git branch --show-current)
+[ -n "$BRANCH" ] || { echo "✗ Step 7: 目前不在任何 branch 上 — 沒有 push" >&2; exit 1; }
 HEADS=$(git ls-remote --heads origin) || { echo "✗ Step 7: 讀不到 origin — 沒有 push" >&2; exit 1; }
-if [ -z "$HEADS" ]; then   # an empty remote: the first push of a new marketplace, nothing is published yet
-  bash "${CLAUDE_PLUGIN_ROOT:?}/scripts/plugin-release-check.sh" publish --plugin-dir "plugins/{plugin-name}" --base none && git push -u origin HEAD; exit
+if [ -z "$HEADS" ]; then BASE=none   # an empty remote: the first push of a new marketplace, nothing is published yet
+else
+  DEFAULT=$(git ls-remote --symref origin HEAD | awk '/^ref:/{sub("refs/heads/","",$(2)); print $(2)}')
+  [ -n "$DEFAULT" ] && [ "$BRANCH" = "$DEFAULT" ] || { echo "✗ Step 7: 目前的 branch 不是 origin 的預設 branch（${DEFAULT:-讀不到}）— 沒有 push" >&2; exit 1; }
+  git fetch -q origin "$DEFAULT" || { echo "✗ Step 7: 讀不到 origin 的 $DEFAULT — 沒有 push" >&2; exit 1; }
+  BASE="origin/$DEFAULT"
 fi
-DEFAULT=$(git ls-remote --symref origin HEAD | awk '/^ref:/{sub("refs/heads/","",$(2)); print $(2)}')
-[ -n "$DEFAULT" ] && [ "$(git branch --show-current)" = "$DEFAULT" ] || { echo "✗ Step 7: 目前的 branch 不是 origin 的預設 branch（${DEFAULT:-讀不到}）— 沒有 push" >&2; exit 1; }
-git fetch -q origin "$DEFAULT" && bash "${CLAUDE_PLUGIN_ROOT:?}/scripts/plugin-release-check.sh" publish --plugin-dir "plugins/{plugin-name}" --base "origin/$DEFAULT" && git push origin "$DEFAULT"
+OUT=$(bash "$CHECK" publish --plugin-dir "plugins/{plugin-name}" --base "$BASE" --with-tag); RC=$?
+printf '%s\n' "$OUT"
+[ "$RC" = 0 ] || exit "$RC"
+TAG=$(printf '%s\n' "$OUT" | sed -n 's/^PUSH_WITH_TAG: //p'); VERSION="{new_version}"
+if [ -n "$TAG" ]; then
+  # #135: the marketplace installs this very tag, so the commit and the tag go out in one push: both arrive or neither does
+  bash "$TAGGER" --dir "plugins/{plugin-name}" --commit HEAD --remote origin --name-style plugin --plugin "${TAG%"-v$VERSION"}" --expect "$VERSION" --with-branch "$BRANCH"
+  RC=$?
+  # the first push of a branch: `git pull` and plugin-update need an upstream, as `git push -u` sets it
+  if [ "$RC" = 0 ] && [ -z "$(git config "branch.$BRANCH.merge")" ]; then git branch -q --set-upstream-to="origin/$BRANCH"; fi
+  echo "→ Step 7: release-tag rc=$RC（0：commit 與 tag 都推上去了，Step 7.5 跳過；其他結束碼的原因在上方）"; exit "$RC"
+fi
+if [ "$BASE" = none ]; then git push -u origin HEAD; else git push origin "$DEFAULT"; fi
 ```
 
 `PUBLISH: refused`（exit 3）`unknown`（exit 1）或 `unchecked`（exit 4）時沒有 push：照那一行修好（它會寫出要升到哪一個號碼，或缺哪一個 release 檔），commit（或 amend）之後重跑：檢查看的是要推出去的 commit，只改工作目錄不算。原因是「repository … cannot be read」時，看 wrapper 確認它從哪個 repo 下載，加 `--repo owner/repo` 重跑；不要猜。`unchecked`（exit 4）時也沒有 push：看 wrapper 的 pin 指向哪一版，用 `gh release view` 確認那個 release 存在而且有那個檔，再加 `--release-checked` 重跑。沒看過就不要加。
 
+**entry 指定了 tag 的 plugin（#135）**：`PUSH_WITH_TAG:` 那一行是檢查印的，表示 marketplace 裝的就是這個 tag，所以 commit 與 tag 一次推出去。這種 plugin 的 tag 不看 `harness-devtools.releaseTag`：少了它，沒有人裝得起來。推送前若要向使用者確認，要列出這個 tag。結束碼不是 0 時，照上方的訊息處理：
+
+- 10：這個名稱的 tag 已經在另一個 commit 上。在 `origin` 上的，表示這個版本號發布過了，換一個更大的號碼。只在本機的，可能是上次中斷留下的；確認這個版本沒有發布過，再照訊息用 `git tag -d` 拿掉，重跑。
+- 20／21：套件自己的版本檔不一致，或讀不出來，照 Step 5 的清單改。
+- 30：沒推成功。`origin` 有新的 commit 時，先 `git pull --rebase origin <branch>` 再重跑。訊息說 `origin` 沒有回答有沒有收到時，直接重跑，它會先看 tag 在不在。
+- 2：引數不對，多半是 `{new_version}` 沒有填成 `x.y.z`。
+
+commit 與 tag 都沒有出去，除非 30 的訊息說其中一個已經在 `origin` 上，或說 `origin` 沒有回答。
+
+檢查也看 marketplace.json 裡**別的** plugin：它的 entry 改成一個 `origin` 上還沒有的 tag 時不推，因為它的 commit 會跟著這次一起出去，然後沒有人裝得起它。先用 plugin-deploy 發布它，這個 plugin 的 commit 會一起推出去。兩個 plugin 的 tag 都還沒有時，先後發布都會被擋，要一次推完：跑過兩邊的 `plugin-release-check.sh publish … --with-tag`，除了對方的 tag 沒有別的問題，再打好兩個 tag，用 `git push --atomic origin HEAD:<branch> <tag> <tag>` 一次推。
+
 ### Step 7.5: 版號 tag（#42）
+
+Step 7 印過 `→ Step 7: release-tag rc=0` 時，tag 已經推上去了，跳過這一步。
 
 開關開著時，push 成功後打版號 tag 並推上去。規則與 `plugin-update` Phase 2.7 相同，實作只有一份 `scripts/release-tag.sh`：
 
@@ -462,7 +496,7 @@ claude plugin list | grep {plugin-name}
 
 - marketplace.json ✅ 已更新
 - git push ✅ 已推送
-- 版號 tag {Step 7.5 的結果：沒開啟（opt-in，harness-devtools.releaseTag 不是 true）/ 已打 / 已存在 / 沒升版號 / 版本不一致 / 推送失敗（附重跑指令）}
+- 版號 tag {Step 7 已經和 commit 一起推 / Step 7.5 的結果：沒開啟（opt-in，harness-devtools.releaseTag 不是 true）/ 已打 / 已存在 / 沒升版號 / 版本不一致 / 推送失敗（附重跑指令）}
 - plugin cache ✅ 已同步
 - 安裝版本 ✅ 已更新
 

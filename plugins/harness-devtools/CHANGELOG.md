@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `plugin-deploy` 能發布 marketplace 用 tag 指定安裝版本的 plugin（`source` 是指向自己這個 repo 的 `git-subdir`，寫了 `ref` 或 `sha`）。tag 名稱跟著新版本改，commit 與 tag 用一次 `git push --atomic` 推出去，不看 `harness-devtools.releaseTag`。升了版號而 entry 還指向舊的 tag 時不推，並寫出要改成什麼。同一個 repo 裡別的 plugin 的 entry 改成還沒推的 tag 時，也不會跟著出去（#135）。
+
+### Changed
+
+- `plugin-update` 遇到這種 plugin 升版號時不推，請你改用 `plugin-deploy`：它不推 tag，單推 commit 會讓所有人裝不起來（#135）。
+
 ## [3.4.0] - 2027-01-02
 
 ### Added

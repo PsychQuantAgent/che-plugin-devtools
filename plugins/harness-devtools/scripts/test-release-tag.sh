@@ -680,7 +680,85 @@ run "$W" --dir . --commit HEAD --name-style v --dry-run
 check "pyproject.toml nested 5000 deep → exit 21" "$RC" 21
 if printf '%s' "$OUT" | grep -q 'Traceback'; then bad "…printed a Python traceback" "$OUT"; else ok "…without a Python traceback"; fi
 
+echo "== --with-branch: the commit and the tag in one push (#135)"
+# spec-example: release-of-a-pinned-plugin / both or neither
+here() { git -C "$1" add -A && git -C "$1" commit -qm c; }   # commit() pushes as well, and the push is what is tested
+on_remote() { git -C "$1" ls-remote origin "refs/heads/$2" | cut -f1; }
+both() { run "$W" --dir . --commit HEAD --name-style v --with-branch main; }
+new_repo; plugin_json "$W" "" 1.0.0; commit "$W"
+plugin_json "$W" "" 1.1.0; here "$W"; both
+check "exit 0" "$RC" 0
+has "tagged" "RELEASE_TAG: tagged name=v1.1.0"
+check "the branch is pushed" "$(on_remote "$W" main)" "$(git -C "$W" rev-parse HEAD)"
+check "…and the tag is that commit" "$(remote_commit "$W" v1.1.0)" "$(git -C "$W" rev-parse HEAD)"
+both; check "again → exit 0" "$RC" 0; has "…exists" "RELEASE_TAG: exists name=v1.1.0"
+# somebody else's commit arrived first: the branch is refused, so the tag must not go out alone
+git clone -q "$(git -C "$W" remote get-url origin)" "$W-2" -b main; put "$W-2" other.txt x; commit "$W-2"
+plugin_json "$W" "" 1.2.0; here "$W"; both
+check "the remote's branch moved → exit 30" "$RC" 30
+has "…and nothing is said to be pushed" "neither was pushed"
+check "…no tag on the remote" "$(remote_commit "$W" v1.2.0)" ""
+check "…and the tag of this run is gone here too" "$(git -C "$W" tag -l v1.2.0)" ""
+check "…the branch keeps the other commit" "$(on_remote "$W" main)" "$(git -C "$W-2" rev-parse HEAD)"
+git -C "$W" pull -q --rebase origin main; both
+check "after a rebase the same command works" "$RC" 0
+check "…and the tag is the rebased commit" "$(remote_commit "$W" v1.2.0)" "$(on_remote "$W" main)"
+# a tag of this name from an earlier release: the branch must not go out either
+BEFORE=$(on_remote "$W" main); check "the branch is up to date before the next case" "$BEFORE" "$(git -C "$W" rev-parse HEAD)"; put "$W" more.txt x; here "$W"; both
+check "the version was released before → exit 10" "$RC" 10
+check "…and the branch is not pushed" "$(on_remote "$W" main)" "$BEFORE"
+# a tag that was here before this run is not removed
+plugin_json "$W" "" 1.3.0; here "$W"; git -C "$W" tag -a v1.3.0 -m mine
+git -C "$W-2" pull -q; put "$W-2" other2.txt x; commit "$W-2"; both
+check "the push fails with a tag that was there before → exit 30" "$RC" 30
+check "…and that tag stays" "$(git -C "$W" tag -l v1.3.0)" v1.3.0
+# the tag arrived earlier, the branch did not
+git -C "$W" push -q origin v1.3.0; git --git-dir="$(git -C "$W" remote get-url origin)" update-ref refs/heads/main "$(git -C "$W" rev-parse HEAD~1)"; both
+check "the tag is there already → the branch follows, exit 0" "$RC" 0
+check "…and is at the commit" "$(on_remote "$W" main)" "$(git -C "$W" rev-parse HEAD)"
+# a rerun after both arrived, and somebody pushed on top
+git -C "$W-2" fetch -q; git -C "$W-2" reset -q --hard origin/main; put "$W-2" other3.txt x; commit "$W-2"; BEFORE=$(on_remote "$W" main)
+if [ "$BEFORE" = "$(git -C "$W" rev-parse HEAD)" ]; then bad "the branch of the remote goes on before the next case"; else ok "the branch of the remote goes on before the next case"; fi; both
+check "both are there and the branch went on → exit 0" "$RC" 0; check "…and it stays" "$(on_remote "$W" main)" "$BEFORE"
+git -C "$W" pull -q --rebase origin main
+# only the tag is refused, and the branch has the commit already
+plugin_json "$W" "" 1.3.1; here "$W"; git -C "$W" push -q origin main; BARE=$(git -C "$W" remote get-url origin)
+printf '#!/bin/sh\ncase "$1" in refs/tags/*) exit 1 ;; esac\n' > "$BARE/hooks/update"; chmod 755 "$BARE/hooks/update"; both
+check "the remote refuses the tag → exit 30" "$RC" 30; has "…and that the branch has the commit already is said" "has the commit already"
+rm "$BARE/hooks/update"
+# push.followTags would send every other local tag as well
+git -C "$W" config push.followTags true; git -C "$W" tag -a private -m x; both; check "…without the hook it works" "$RC" 0
+check "…and no other tag goes along" "$(remote_commit "$W" private)" ""; git -C "$W" config --unset push.followTags
+# what the remote answers after a failed push decides what is said and whether the local tag may go
+mkdir "$T/bin"; REAL=$(command -v git)
+cat > "$T/bin/git" <<S
+#!/usr/bin/env bash
+case " \$* " in
+  *" push "*) [ "\${PUSH_ENDS:-}" != quiet ] || { "$REAL" "\$@"; : > "$T/pushed"; exit 0; }; case "\${PUSH_ENDS:-}" in lost) "$REAL" "\$@"; : > "$T/pushed"; exit 1 ;; silent) : > "$T/pushed"; exit 1 ;; esac ;;
+  *" ls-remote "*) case "\${PUSH_ENDS:-}" in silent|quiet) [ ! -e "$T/pushed" ] || exit 1 ;; esac ;;
+esac
+exec "$REAL" "\$@"
+S
+chmod 755 "$T/bin/git"
+with() { rm -f "$T/pushed"; PATH="$T/bin:$PATH" PUSH_ENDS=$1 both; }
+plugin_json "$W" "" 1.4.0; here "$W"; with lost
+check "the push arrives and ends with an error → exit 0" "$RC" 0
+check "…both are there" "$(on_remote "$W" main) $(remote_commit "$W" v1.4.0)" "$(git -C "$W" rev-parse HEAD) $(git -C "$W" rev-parse HEAD)"
+plugin_json "$W" "" 1.4.1; here "$W"; with quiet
+check "the push succeeds and the remote does not answer after it → exit 0" "$RC" 0; has "…and that is said" "did not answer when they were read back"
+plugin_json "$W" "" 1.5.0; here "$W"; BEFORE=$(on_remote "$W" main); with silent
+check "the remote does not answer after the push → exit 30" "$RC" 30
+has "…and that is said, not that nothing was pushed" "does not answer whether they arrived"
+check "…the local tag stays" "$(git -C "$W" tag -l v1.5.0)" v1.5.0
+git -C "$W" commit -q --amend -m other; both
+check "then the commit was amended → exit 10" "$RC" 10
+has "…and how to remove the tag is said" "git tag -d v1.5.0"
+check "…nothing is pushed" "$(on_remote "$W" main) $(remote_commit "$W" v1.5.0)" "$BEFORE "
+git -C "$W" tag -d v1.5.0 >/dev/null; both; check "…after that the release works" "$RC" 0
+
 echo "== usage errors → 2"
+run "$W" --dir . --commit HEAD --name-style v --with-branch 'a..b'; check "--with-branch is no branch name" "$RC" 2
+run "$W" --dir . --commit HEAD --name-style v --with-branch; check "--with-branch without a value" "$RC" 2
 new_repo; plugin_json "$W" "" 1.2.3; commit "$W"
 run "$W" --dir . --name-style v;                                   check "missing --commit" "$RC" 2
 run "$W" --dir . --commit HEAD --name-style x;                     check "bad --name-style" "$RC" 2
