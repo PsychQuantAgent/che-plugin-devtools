@@ -366,7 +366,7 @@ binary 對應的獨立 repo（如 `PsychQuant/che-word-mcp`）才是使用者主
 - version 已更新
 - description 與 plugin.json 一致
 - 如果是新 plugin，確認 entry 已存在
-- **`source` 是指向這個 repo 的 `git-subdir`，而且有 `ref` 或 `sha` 時（#135）**：使用者裝到的是它指定的 tag，不是預設 branch。把 `source.ref` 改成 `{plugin-name}-v{new_version}`；原本寫 `sha` 的，拿掉 `sha`，換成 `ref`。只升 `version` 而沒改 tag 名稱，使用者拿不到新版，Step 7 會擋下。`ref` 是 branch（例如 `main`）的不用改
+- **`source` 是指向這個 repo 的 `git-subdir`，而且有 `ref` 或 `sha` 時（#135）**：使用者裝到的是它指定的 tag，不是預設 branch。把 `source.ref` 改成 `{plugin-name}-v{new_version}`；原本寫 `sha` 的，拿掉 `sha`，換成 `ref`。只升 `version` 而沒改 tag 名稱，使用者拿不到新版，Step 7 會擋下。`ref` 是 branch（例如 `main`）的不用改。plugin 的資料夾改過名的，`source.path` 在這個新版本一起改：舊的 tag 裡只有舊資料夾，版本沒升就改會讓所有人裝不起來
 
 ### Step 7: Commit & Push
 

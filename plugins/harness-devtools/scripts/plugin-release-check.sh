@@ -96,20 +96,22 @@ marketplace_at() {
 # entry_tags <root> <base> <head> <remote> <folder> <manifest> <version> <published version>: does everything that marketplace.json
 # of the commit <head> installs by a name from this repository exist once this is pushed? Prints lines `<word>|<text>`: `tag` (the
 # caller has to push it with the commit), `note`, and at most one `refused` or `unknown`, the last. Nothing for a path source.
-# marketplace.json is data: an address of it reaches git only after `--`, and no text of it reaches a shell.
+# marketplace.json is data: an address of it reaches git only after `--`, by one of the usual protocols and with a time limit, and
+# no text of it reaches a shell.
 entry_tags() {
   marketplace_at "$1" "$3" "$TMP/marketplace.json" || return 0
   [ "$2" != none ] && marketplace_at "$1" "$2" "$TMP/marketplace.was.json" || printf '{}' > "$TMP/marketplace.was.json"
-  GIT_TERMINAL_PROMPT=0 python3 -I - "$TMP/marketplace.json" "$TMP/marketplace.was.json" "$1" "$4" "$5" "$6" "$7" "$8" "$WITH_TAG" <<'PY'
-import json, posixpath, re, subprocess, sys
-file, old, root, remote, folder, manifest, version, published, with_tag = sys.argv[1:]
+  GIT_TERMINAL_PROMPT=0 python3 -I - "$TMP/marketplace.json" "$TMP/marketplace.was.json" "$1" "$4" "$5" "$6" "$7" "$8" "$WITH_TAG" "$3" <<'PY'
+import json, os, posixpath, re, subprocess, sys
+file, old, root, remote, folder, manifest, version, published, with_tag, head = sys.argv[1:]
 sys.stdout.reconfigure(errors="backslashreplace")
 text = lambda v: v if isinstance(v, str) else ""
 clean = lambda v: re.sub(r"[\x00-\x1f\x7f]", "?", v)[:80]
 def say(word, line): print(f"{word}|{line}")
 def end(word, line): say(word, line); sys.exit(0)
-def git(*args):
-    r = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL)
+def git(*args, **env):
+    try: r = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL, timeout=60, env={**os.environ, **env})
+    except subprocess.TimeoutExpired: return None
     return r.stdout.strip() if r.returncode == 0 else None
 def read(path):   # the entries, and the folder that a path without one starts from
     data = json.load(open(path, encoding="utf-8-sig"))
@@ -134,10 +136,13 @@ def address(entry):   # owner/repo alone is a repository of GitHub, as Claude Co
 listings = {}
 def listing(place):   # every branch and tag that is there now, as git prints them; None when nobody answers
     if place not in listings:
-        listings[place] = git("ls-remote", "--", place) if place and place.isprintable() and not place.startswith("-") else None
+        safe = {} if place == remote else {"GIT_ALLOW_PROTOCOL": "file:git:http:https:ssh"}
+        listings[place] = git("ls-remote", "--", place, **safe) if place and place.isprintable() and not place.startswith("-") else None
     return listings[place]
 def unread(): end("unknown", f"the branches and tags of {clean(remote)} cannot be read, and marketplace.json installs from tags")
-def branch(ref): return ref == going or any(line.endswith("\trefs/heads/" + ref) for line in listing(remote).splitlines())
+def branch(ref):
+    if listing(remote) is None: unread()
+    return ref == going or any(line.endswith("\trefs/heads/" + ref) for line in listing(remote).splitlines())
 def there(ref, place):
     return place == remote and ref == going or any(line.endswith(("\trefs/heads/" + ref, "\trefs/tags/" + ref)) for line in (listing(place) or "").splitlines())
 def own(entry):   # of this repository. One that was renamed answers under its old name too, with the same branches and tags
@@ -145,6 +150,14 @@ def own(entry):   # of this repository. One that was renamed answers under its o
     if not listing(address(entry)): return False
     if listing(remote) is None: unread()
     return listing(address(entry)) == listing(remote)
+def lacks(entry):   # the commit that this entry installs does not have its folder. Nothing is said of one that is not in this clone
+    ref, at = field(entry, "ref"), field(entry, "sha")
+    if not at:   # a branch comes before a tag of the same name, and the commit of an annotated tag has a line of its own
+        names = {n: sha for sha, _, n in (line.partition("\t") for line in listing(remote).splitlines())}
+        at = head if ref in (push, going) else names.get("refs/heads/" + ref) or names.get(f"refs/tags/{ref}^{{}}") or names.get("refs/tags/" + ref, "")
+    path = inside(entry)
+    if not re.fullmatch("[0-9a-f]{40,64}", at) or not path.isprintable() or git("cat-file", "-e", at + "^{commit}") is None: return False
+    return path != "." and git("cat-file", "-t", f"{at}:{path}") != "tree"
 
 try: plugins, base = read(file)
 except ValueError: end("unknown", ".claude-plugin/marketplace.json cannot be read")
@@ -157,20 +170,22 @@ folder = posixpath.normpath(folder or ".")
 here = {named(u) for u in (git("config", "--get", f"remote.{remote}.url"), git("remote", "get-url", remote)) if u}
 going = git("symbolic-ref", "-q", "--short", "HEAD")   # the branch that this push makes, when the remote is empty
 going = going and re.sub("^refs/heads/", "", git("config", "--get", f"branch.{going}.merge") or going)
-ours = lambda p: named(field(p, "url")) in here
+ours = lambda p: isinstance(p.get("source"), dict) and named(field(p, "url")) in here
 changed = lambda p: was.get(text(p.get("name"))) != p["source"]
 rose = version != published
 asks = lambda p: pinned(p) and (ours(p) or rose or changed(p) or with_tag == "yes")
 DEPLOY = "/harness-devtools:plugin-deploy"
 
 # The entry of this plugin: the one with its name and folder, or else one of this repository with its folder, or else with its
-# name. A path is nothing to look at.
+# name. A path is nothing to look at, and neither is an entry that follows a branch.
 mine = next((p for p in plugins if name and p.get("name") == name), None)
 if mine is not None and covers(mine): mine = mine if asks(mine) else None
-elif any(isinstance(p.get("source"), str) and covers(p) for p in plugins): mine = None
-else: mine = next((p for p in [q for q in plugins if covers(q)] + [mine] if p and asks(p) and own(p)), None)
+elif any(covers(p) and (isinstance(p["source"], str) or ours(p) and not pinned(p)) for p in plugins): mine = None
+else:
+    found = [p for p in plugins if covers(p) and asks(p) and own(p)] or [p for p in [mine] if p and asks(p) and own(p)]
+    mine = next((p for p in found if not field(p, "sha") and branch(field(p, "ref"))), found[0] if found else None)
 # A commit counts before a name: whoever installs an entry with a "sha" does not need its "ref".
-others = [p for p in plugins if p is not mine and pinned(p) and not field(p, "sha") and (ours(p) or changed(p))]
+others = [p for p in plugins if p is not mine and pinned(p) and (changed(p) or ours(p) and not field(p, "sha"))]
 if mine is None and not others: sys.exit(0)
 if listing(remote) is None: unread()
 
@@ -181,7 +196,6 @@ if mine is not None:
     if not own(mine):
         if rose and listing(address(mine)) is None: end("unknown", f"marketplace.json installs {who} from {url}, and that cannot be read: is it this repository?")
         if rose: say("note", f"marketplace.json installs {who} from {url}, which is another repository than {clean(remote)}: this push does not publish it there")
-        if changed(mine) and not sha: others.append(mine)
     elif not sha and ref != tag and branch(ref): pass   # a branch is there, and there is nothing to tag
     elif version and (rose or not sha and ref == tag and not there(tag, remote)) and with_tag != "yes":
         end("refused", f"marketplace.json installs {who} from {clean(sha or ref)}, and {version} reaches users with the tag {tag}, which has to arrive together with this commit. Publish it with {DEPLOY}: it sets the tag in the entry and pushes both at once")
@@ -189,14 +203,19 @@ if mine is not None:
     elif version and with_tag == "yes":   # the caller publishes the plugin, so the entry has to name this version, also when the version is out already
         todo = [f'"version" to {version}'] if mine.get("version") not in (None, version) else []
         if ref != tag: todo.append(f'"source.ref" to {tag}')
-        if inside(mine) != folder: todo.append(f'"source.path" to {folder}')
+        if inside(mine) != folder and (rose or not there(tag, remote)): todo.append(f'"source.path" to {folder}')   # a tag that is out keeps its folder
         if todo or sha:
             end("refused", f"the plugin is {version}, and marketplace.json still installs {clean(sha or ref)}" + (f" as {clean(text(mine.get('version'))) or 'no version'}" if "version" in mine else "") + f". In the entry of {who}"
                 + (" set " + " and ".join(todo) if todo else "") + ((", and" if todo else "") + ' take "sha" out' if sha else ""))
         if rose or not there(tag, remote): push = tag
-    elif not sha and not there(ref, remote): others.append(mine)
+    if own(mine) and not ours(mine) and (rose or push):
+        say("note", f"marketplace.json installs {who} from {url}, and this push goes to {clean(re.sub("//[^/@]*@", "//", git('remote', 'get-url', remote) or remote))}. Both have the same branches and tags, so they are taken for one repository with a new name. If one is a copy of the other, this push does not reach who installs {who}")
+    if changed(mine) or own(mine) and not sha: others.append(mine)
 for p in others:
-    who, url, ref = clean(text(p.get("name"))), clean(field(p, "url")) or "no url", field(p, "ref")
+    who, url, ref, sha = clean(text(p.get("name"))), clean(field(p, "url")) or "no url", field(p, "ref"), field(p, "sha")
+    if changed(p) and own(p) and (sha or ref == push or there(ref, remote)) and lacks(p):
+        end("refused", f"marketplace.json installs {who} from the folder {clean(inside(p))} of {clean(sha or ref)}, which does not have it: after this push nobody could install {who}. A tag keeps the folder that it was made with: leave \"source.path\" as it was until {who} has a higher version, and publish that with {DEPLOY}")
+    if sha: continue
     behind = re.fullmatch(re.escape(text(p.get("name"))) + r"-v(\d.*)", ref)
     if behind and text(p.get("version")) not in ("", behind.group(1)):
         say("note", f"marketplace.json says that {who} is {clean(text(p.get('version')))} and installs {clean(ref)}: users stay at {clean(behind.group(1))} until {DEPLOY} publishes {who}")

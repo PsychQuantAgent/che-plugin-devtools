@@ -98,14 +98,19 @@ entry 1.1.0 1.1.0 ",\"ref\":\"shell-v1.1.0\",\"sha\":\"$SHA\""; pinned tagged --
 for url in git@github.com:o/mp.git O/MP github.com:o/mp git@github-work:o/mp.git ssh://git@ssh.github.com:443/o/mp.git https://proxy.example.invalid/git/o/mp "$T/srv/new/renamed.git"; do
   entry 1.1.0 1.1.0 ',"ref":"shell-v1.1.0"' "$url"; pinned tagged --with-tag; want "the same repository as ${url#"$T"}" 0 "PUSH_WITH_TAG: shell-v1.1.0"
 done
+want "the last one has another name: that is said, since a copy looks the same" 0 "If one is a copy of the other, this push does not reach who installs shell"
+G remote set-url origin "file://user:secret@localhost$SRV"; G config "url.$SRV.insteadOf" "file://user:secret@localhost$SRV"; pinned tagged --with-tag; case "$OUT" in *secret*) bad "the note shows what stands before the host" "$OUT" ;; *) ok "…without what stands before the host" ;; esac
+G config --remove-section "url.$SRV"; G remote set-url origin "$SRV"
 entry 1.1.0 1.1.0 ',"ref":"shell-v1.1.0"' "$T/srv/o/fork.git"; pinned tagged --with-tag; want "the entry installs from another repository: the push goes out, and that it publishes nothing there is said" 0 "another repository than origin"
 want "…it may" 0 "PUBLISH: ok"; no_tag_line "…no tag"
 entry 1.1.0 1.1.0 ',"ref":"shell-v1.1.0"' "$T/srv/x/mp.git"; pinned tagged --with-tag; want "…also when it has the same name under another owner" 0 "another repository than origin"; no_tag_line "…no tag"
 entry 1.1.0 1.1.0 ',"ref":"shell-v1.1.0"' "$T/srv/o/gone.git"; pinned tagged --with-tag; want "the other address cannot be read: unknown" 1 "is it this repository?"
-for url in "--upload-pack=touch $T/ran;git-upload-pack" --exit-code "ext::touch $T/ran" " "; do
+SECONDS=0
+for url in "--upload-pack=touch $T/ran;git-upload-pack" --exit-code "ext::touch $T/ran" fd::0 " "; do
   entry 1.1.0 1.1.0 ',"ref":"shell-v1.1.0"' "$url"; pinned tagged --with-tag; want "an address that is none ('${url%% *}'): unknown" 1 "is it this repository?"
 done
 if [ -e "$T/ran" ]; then bad "an address of marketplace.json ran a command"; else ok "…and no address ran a command"; fi
+if [ "$SECONDS" -gt 40 ]; then bad "an address of marketplace.json made the check wait ($SECONDS s)"; else ok "…and none made the check wait"; fi
 G remote set-url origin "$T/srv/o/empty.git"; entry 1.1.0 1.1.0 ',"ref":"shell-v1.1.0"' "$T/srv/x/empty.git"; pinned none --with-tag; want "two empty repositories are not one" 0 "another repository than origin"; no_tag_line "…no tag"; G remote set-url origin "$SRV"
 G reset -q --hard tagged; echo x > "$T/mp/plugins/shell/skill.md"; commit text; pinned tagged --with-tag; want "no new version: it may go out" 0 "PUBLISH: ok"; no_tag_line "…without a tag"
 entry 1.1.0 1.1.0 '';                      pinned tagged --with-tag; want "a source without ref and sha follows the default branch: as a path" 0 "PUBLISH: ok"; no_tag_line "…no tag"
@@ -119,6 +124,21 @@ entry 1.1.0 1.1.0 ',"ref":"trunk"' "$T/srv/o/empty.git"; pinned none --with-tag;
 entry 1.1.0 1.1.0 ',"ref":"shell-v1.1.0"' "$MINE" plugins/old; pinned tagged --with-tag; want "the folder was renamed and the entry was not: refused" 3 '"source.path" to plugins/shell'
 entry 1.1.0 1.1.0 ',"ref":"shell-v1.1.0"' "$T/srv/new/renamed.git" plugins/old; pinned tagged --with-tag; want "…also under the old name of the repository" 3 'In the entry of shell set "source.path" to plugins/shell'
 entry 1.1.0 1.0.0 ',"ref":"shell-v1.0.0"' "$T/srv/new/renamed.git" plugins/old; pinned tagged --with-tag; want "…and with the old tag and version" 3 'set "version" to 1.1.0 and "source.ref" to shell-v1.1.0 and "source.path" to plugins/shell'
+# the folder was renamed and the version is the published one: its tag has the old folder
+G reset -q --hard tagged; G mv plugins/shell plugins/clam; G commit -qm moved
+moved() { run publish --plugin-dir "$T/mp/plugins/clam" --base tagged ${1:+"$1"}; }
+moved --with-tag; want "the folder was renamed in the same version: the entry keeps the old one" 0 "PUBLISH: ok"; no_tag_line "…no tag"
+market '"./plugins/tool"' "\"version\":\"1.0.0\",\"source\":$(source_at "$MINE" plugins/clam ',"ref":"shell-v1.0.0"')"; commit movedentry
+moved --with-tag; want "…and the new one is refused, since the tag does not have it" 3 "from the folder plugins/clam of shell-v1.0.0, which does not have it"
+moved;            want "…also when the caller pushes no tag" 3 "until shell has a higher version"
+run publish --plugin-dir "$P" --base tagged; want "…and when another plugin is published" 3 "after this push nobody could install shell"
+market '"./plugins/tool"' "\"version\":\"1.0.0\",\"source\":$(source_at "$MINE" plugins/clam ",\"sha\":\"$(G rev-parse tagged)\"")"; commit movedsha
+moved;            want "…and when it names the commit" 3 "which does not have it"
+market '"./plugins/tool"' "\"version\":\"1.0.0\",\"source\":$(source_at "$MINE" plugins/clam ',"ref":"main"')"; commit movedmain
+moved;            want "…and the branch that is pushed has it" 0 "PUBLISH: ok"
+printf '{"name":"shell","version":"1.1.0"}\n' > "$T/mp/plugins/clam/.claude-plugin/plugin.json"; market '"./plugins/tool"' "\"version\":\"1.1.0\",\"source\":$(source_at "$MINE" plugins/clam ',"ref":"shell-v1.1.0"')"; commit movedraised
+moved --with-tag; want "…and so does the tag of a higher version" 0 "PUSH_WITH_TAG: shell-v1.1.0"
+G reset -q --hard tagged
 entry 1.1.0 1.1.0 ',"ref":"shell-v1.1.0"' "$MINE" ./plugins/shell/; pinned tagged --with-tag; want "the path is written in another way" 0 "PUSH_WITH_TAG: shell-v1.1.0"
 market '"./plugins/tool"' "\"version\":\"1.1.0\",\"source\":$(source_at "$MINE" plugins/shell ',"ref":"clam-v1.1.0"')" clam; commit clam
 pinned tagged --with-tag; want "the marketplace has another name for the plugin: the tag has it too" 0 "PUSH_WITH_TAG: clam-v1.1.0"
@@ -150,6 +170,12 @@ printf '{"name":"shell","version":"1.1.0"}\n' > "$SHELL_JSON"
 two "$(source_at "$MINE" plugins/shell ',"ref":"shell-v1.1.0"')" "$OLD" 1.1.0; pinned tagged --with-tag; want "two entries for one folder: the one with the name of the plugin counts" 0 "PUSH_WITH_TAG: shell-v1.1.0"
 two '"./plugins/shell"' "$OLD" 1.1.0; pinned tagged; want "…and when that one is a path, the plugin goes out as before" 0 "PUBLISH: ok"; no_tag_line "…no tag"
 two '"./plugins/shell"' "$(source_at "$T/srv/o/gone.git" plugins/shell ',"ref":"v1"')" 1.1.0; pinned tagged; want "…also beside an entry of another repository that cannot be read" 0 "so it was not checked"; want "…it goes out" 0 "PUBLISH: ok"
+two "$(source_at "$MINE" plugins/shell ',"ref":"shell-v1.1.0"')" "$(source_at "$MINE" plugins/shell ',"ref":"shell-v1.1.0"')" 1.1.0; pinned tagged --with-tag; want "two entries name the new tag: it goes out for both" 0 "PUSH_WITH_TAG: shell-v1.1.0"
+for latest in ',"ref":"main"' ''; do for first in stable latest; do   # neither entry has the name of the plugin
+  a=$(source_at "$MINE" plugins/shell ',"ref":"shell-v1.0.0"'); b=$(source_at "$MINE" plugins/shell "$latest"); [ "$first" = stable ] || { c=$a; a=$b; b=$c; }
+  printf '{"name":"fx-mp","plugins":[{"name":"one","source":%s},{"name":"other","source":%s}]}\n' "$a" "$b" > "$T/mp/.claude-plugin/marketplace.json"; commit channels; pinned tagged --with-tag
+  want "one entry follows the default branch${latest:+ by name} and another a tag, $first first: as a path" 0 "PUBLISH: ok"; no_tag_line "…no tag"
+done; done
 printf '{"name":"fx-mp","metadata":{"pluginRoot":"./plugins"},"plugins":[{"name":"stable","version":"1.0.0","source":%s},{"name":"clam","source":"shell"}]}\n' "$OLD" > "$T/mp/.claude-plugin/marketplace.json"; commit root; pinned tagged; want "…and when the path starts at metadata.pluginRoot and the entry has another name" 0 "PUBLISH: ok"; no_tag_line "…no tag"
 ln -s ../market.json "$T/mp/link"; mv "$T/mp/.claude-plugin/marketplace.json" "$T/mp/market.json"; mv "$T/mp/link" "$T/mp/.claude-plugin/marketplace.json"
 entry() { printf '{"name":"shell","version":"%s"}\n' "$1" > "$SHELL_JSON"; market '"./plugins/tool"' "\"version\":\"$2\",\"source\":$(source_at "${4:-$MINE}" "${5:-plugins/shell}" "$3")"; commit entry; }
@@ -177,6 +203,7 @@ entry 1.1.0 1.1.0 ',"ref":"shell-v1.0.0"'; run publish --plugin-dir "$P" --base 
 pinned HEAD --with-tag; want "…and publishing that plugin later does not pass over it" 3 'set "source.ref" to shell-v1.1.0'
 entry 1.1.0 1.0.0 ',"ref":"shell-v1.0.0"'; pinned HEAD; want "main is ahead of the released version on purpose: a push that publishes nothing may go out" 0 "PUBLISH: ok"
 entry 1.0.0 1.0.0 ",\"sha\":\"$SHA\""; pinned HEAD --with-tag; want "the present version was released from a commit: nothing to do" 0 "PUBLISH: ok"; no_tag_line "…no tag"
+market '"./plugins/tool"' "\"source\":$(source_at "$MINE" plugins/shell ",\"sha\":\"$SHA\"")"; commit barecommit; pinned HEAD --with-tag; want "…also when the entry has no version" 0 "PUBLISH: ok"; no_tag_line "…no tag"
 entry 1.0.0 1.0.0 ",\"ref\":\"shell-v0.8.0\",\"sha\":\"$SHA\""; pinned bypath --with-tag; want "…also with a ref beside it that is not there: nobody needs it" 0 "PUBLISH: ok"; no_tag_line "…no tag"
 pinned bypath; want "…and when the caller publishes nothing" 0 "PUBLISH: ok"; run publish --plugin-dir "$P" --base bypath --with-tag; want "…and when it is the entry of another plugin" 0 "PUBLISH: ok"
 entry 1.1.0 1.1.0 ",\"ref\":\"shell-v1.1.0\",\"sha\":\"$SHA\""; pinned HEAD; want "…and when it is the tag of this version" 0 "PUBLISH: ok"
