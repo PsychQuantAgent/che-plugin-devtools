@@ -31,6 +31,7 @@ TaskCreate(name="check_script_permissions", description="Phase 2 Check 2: .sh �
 TaskCreate(name="check_plugin_json", description="Phase 2 Check 3: plugin.json 必要欄位")
 TaskCreate(name="check_mcp_binaries", description="Phase 2 Check 4: MCP wrapper 引用的 binary 是否存在 + universal")
 TaskCreate(name="check_directory_structure", description="Phase 2 Check 5: .claude-plugin 等目錄結構")
+TaskCreate(name="check_idle_cpu", description="Phase 2 Check 6 (#138): 加總正在執行的 server 用的 CPU")
 TaskCreate(name="check_version_sync", description="Phase 3: marketplace.json vs installed 版本同步")
 TaskCreate(name="report_summary", description="Phase 4: 彙整所有 issue，排優先級，列修復步驟")
 ```
@@ -179,6 +180,48 @@ ls {plugin_source_path}/.claude-plugin/commands/ 2>/dev/null && echo "ERROR: com
 ls {plugin_source_path}/.claude-plugin/skills/ 2>/dev/null && echo "ERROR: skills/ inside .claude-plugin/"
 ls {plugin_source_path}/.claude-plugin/hooks/ 2>/dev/null && echo "ERROR: hooks/ inside .claude-plugin/"
 ```
+
+### Check 6: 正在執行的程式用了多少 CPU（#138）
+
+每個 session 各開一份，單看一份看不出來，所以照程式加總。這裡只讀 `ps`，不啟動也不結束任何程式：
+
+```bash
+python3 -I - <<'PY'
+# CPU time since the start, divided by the age: programs below a claude process with two copies or more
+import collections, subprocess
+def seconds(text):
+    days, _, clock = text.rpartition("-")
+    total = 0.0
+    for part in clock.split(":"):
+        total = total * 60 + float(part)
+    return total + int(days or 0) * 86400
+rows = {}
+for line in subprocess.run(["ps", "-axo", "pid=,ppid=,time=,etime=,comm="], capture_output=True, text=True).stdout.splitlines():
+    pid, parent, used, age, name = line.split(None, 4)
+    rows[pid] = (parent, seconds(used), seconds(age), name.strip().rsplit("/", 1)[-1])
+def is_claude(name):  # also "claude bg-spare", a part of Claude Code itself
+    return name.split(" ")[0] == "claude"
+def below_claude(pid):
+    seen = set()
+    while pid in rows and pid not in seen:
+        seen.add(pid)
+        pid = rows[pid][0]
+        if pid in rows and is_claude(rows[pid][3]):
+            return True
+    return False
+shares = collections.defaultdict(list)
+for pid, (_, used, age, name) in rows.items():
+    if age >= 600 and not is_claude(name) and below_claude(pid):
+        shares[name].append(100 * used / age)
+found = sorted(((sum(s), len(s), n) for n, s in shares.items() if len(s) > 1 and sum(s) / len(s) > 0.01), reverse=True)
+for total, count, name in found:
+    print(f"{total:6.2f}% of a core in all, {count} copies, {total / count:.3f}% each: {name}")
+if not found:
+    print("no program with two or more copies averages over 0.01%")
+PY
+```
+
+這是啟動以來的平均，包含它替使用者做的事，所以只是線索。列出來的逐一用 `/harness-devtools:mcp-check-cpu` 量，超過的才算問題。名稱是 `node`、`python3` 這類時，用 `ps -axo args` 看是哪個 server。
 
 ---
 

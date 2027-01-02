@@ -127,13 +127,13 @@ curl -L -o ~/bin/Binary https://github.com/.../releases/download/v1.2.0/Binary
 
 ## 閒置時不用 CPU
 
-發布前量一次閒置的 CPU，超過門檻不發布（#119）。標準、理由與修法在 [idle-cpu.md](idle-cpu.md)，這裡只記三個設計決定：
+發布前量一次閒置的 CPU，超過門檻不發布（#119）。標準、理由與修法在 [idle-cpu.md](idle-cpu.md)，這裡只記四個設計決定：
 
 1. **MCP 的門檻是其他產物的十分之一（0.01%）。** 每個開著的 session 各啟動一份，用量會累積；CLI 與 App 通常只開一份。
 2. **檢查接在流程裡，不靠 Claude 想起來要叫。** `mcp-new-app`、`mcp-update`、`mcp-test`、`mcp-deploy`、`cli-deploy`、`app-deploy` 與 `one-release.sh` 都會量。`*-check-cpu` 三個 skill 給平常單獨檢查用。
 3. **量測只有一支程式**（`scripts/check-cpu.swift`）。沒有量到以結束碼 2 結束，不能當成通過。
 
-沒有替 plugin 本身做這項檢查：plugin 沒有自己的程序。它帶的 MCP Server 與 CLI 各自在發布時量過；hook 只在事件發生時執行，執行完就結束。
+4. **plugin 也要量（#138）。** 原本不量，理由是它帶的 MCP Server 各自在發布時量過。這個前提不成立：還沒有 release、由原始碼裝起來用的 server，沒有人量過。`plugin-create`、`mcp-to-plugin`、`plugin-deploy` 與 `plugin-update`（有改到時）照 [rules/plugin-idle-cpu.md](../rules/plugin-idle-cpu.md) 量，`plugin-health` 加總正在執行的。
 
 ## 除錯流程設計
 

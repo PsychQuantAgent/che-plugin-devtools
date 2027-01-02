@@ -49,6 +49,7 @@ TaskCreate(name="migrate_keychain_secrets", description="Phase 2: 儲存密鑰�
 TaskCreate(name="create_wrapper_script", description="Phase 3: 寫 bin/*-wrapper.sh（含 auto-download from release）")
 TaskCreate(name="create_session_hook", description="Phase 4: 寫 hooks/session-start.sh")
 TaskCreate(name="generate_commands", description="Phase 5: 建 commands/ 骨架")
+TaskCreate(name="idle_cpu", description="Phase 6.5 (#138): 每個 server 量閒置的 CPU，沒過不安裝")
 TaskCreate(name="sync_marketplace", description="更新 marketplace.json + 安裝")
 ```
 
@@ -436,6 +437,12 @@ allowed-tools:
 
 ---
 
+## Phase 6.5: 閒置的 CPU（#138）
+
+轉成 plugin 之後，每個 session 都會啟動它。照 [Plugin 沒人用的時候不用 CPU](../../rules/plugin-idle-cpu.md) 逐一量 `.mcp.json` 的 server，全部結束碼 0 才往下；超過或沒有量到時照那份規則處理。用網址連的 server 不量。把印出的那一行寫進完成報告。
+
+---
+
 ## Phase 7: 清理 ~/.claude.json
 
 把轉換完成的 MCP 從 `~/.claude.json` 移除，因為 Plugin 的 `.mcp.json` 會接管。
@@ -465,6 +472,7 @@ cp ~/.claude.json ~/.claude.json.backup.$(date +%s)
 - 名稱: {plugin_name}
 - 位置: $MARKETPLACE_ROOT/plugins/{plugin_name}/
 - MCP Servers: {列出所有 server_id}
+- 閒置 CPU: {每個 server 一行，check-cpu 印出的}
 
 ## 密鑰管理
 - 儲存位置: macOS Keychain (Login Keychain)

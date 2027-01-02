@@ -1,5 +1,6 @@
 #!/bin/bash
-# Smoke test for plugin-health Phase 3 (#26 item 2): the version-sync block is pulled out of
+# Smoke test for plugin-health: Phase 3 (#26 item 2), and Check 6 (#138) at the end, with a `ps` that
+# prints a fixed list. The version-sync block is pulled out of
 # SKILL.md as written and run against a throwaway marketplace under a temp search root.
 # Nothing under the real ~/Developer is read.
 #
@@ -61,6 +62,29 @@ has   "the other plugins are still reported: in sync" "$OUT" "✓  alpha: v1.0.0
 has   "the other plugins are still reported: drift" "$OUT" "⚠️  beta: plugin.json=1.1.0 marketplace.json=1.0.0"
 has   "the other plugins are still reported: not listed" "$OUT" "⚠️  delta: v2.0.0 — not in marketplace.json"
 same  "one line per plugin, nothing else" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')" "4"
+
+echo "processor time of running servers (#138)"
+python3 -I - "$PLUGIN_ROOT/skills/plugin-health/SKILL.md" 'below_claude' > "$T/check6.sh" <<'PY'
+import re, sys
+s = open(sys.argv[1], encoding="utf-8").read()
+blocks = [b for b in re.findall(r"```bash\n(.*?)```", s, re.S) if sys.argv[2] in b]
+if len(blocks) != 1:
+    sys.exit(f"{len(blocks)} bash blocks contain {sys.argv[2]!r}")
+sys.stdout.write(blocks[0])
+PY
+mkdir -p "$T/fake"; printf '#!/bin/sh\ncat "%s/ps.txt"\n' "$T" > "$T/fake/ps"; chmod +x "$T/fake/ps"
+servers() { printf '%s\n' "$@" > "$T/ps.txt"; OUT=$(PATH="$T/fake:$PATH" "$SH" "$T/check6.sh" 2>&1); RC=$?; }
+# 1% of a day is 14:24. pid, parent, time, age, program
+servers "1 0 9:00.00 9-00:00:00 /sbin/launchd" "10 1 99:00.00 1-00:00:00 claude" "11 1 99:00.00 1-00:00:00 claude" \
+  "20 10 14:24.00 1-00:00:00 /opt/my tools/BusyMCP" "21 30 14:24.00 01-00:00:00 /opt/my tools/BusyMCP" "30 11 0:00.00 1-00:00:00 bash" \
+  "40 10 0:00.10 1-00:00:00 /opt/QuietMCP" "41 11 0:00.10 1-00:00:00 /opt/QuietMCP" \
+  "50 10 14:24.00 1-00:00:00 /opt/OnlyOne" "60 10 1:00.00 05:00 /opt/Young" "61 11 1:00.00 05:00 /opt/Young" \
+  "70 1 14:24.00 1-00:00:00 /opt/Elsewhere" "71 1 14:24.00 1-00:00:00 /opt/Elsewhere" \
+  "80 10 99:00.00 1-00:00:00 claude bg-spare" "81 11 99:00.00 1-00:00:00 claude bg-spare"
+same  "exit 0" "$RC" "0"
+same  "only the busy server with two copies, also below a shell" "$OUT" "  2.00% of a core in all, 2 copies, 1.000% each: BusyMCP"
+servers "10 1 1:00.00 01:00:00 claude" "20 10 0:00.00 01:00:00 /opt/QuietMCP" "21 10 0:00.00 01:00:00 /opt/QuietMCP"
+same  "nothing found is said" "$OUT" "no program with two or more copies averages over 0.01%"
 
 echo
 echo "PASS: $PASS   FAIL: $FAIL  ($SH)"

@@ -41,6 +41,7 @@ Plugin 修改後有 6 個環節容易漏掉：
 ```
 TaskCreate(name="detect_marketplace", description="Phase 0: 找到 plugin 所屬的 marketplace repo（Step 0.1 寫 context 檔）。invocation 沒帶 plugin 名時，detect_changes（Phase 1 Step 1 推斷）提前到這一項之前，選定名稱後再回來")
 TaskCreate(name="sync_intent_gate", description="Phase 0.3 (v1.17.0+, #19 對所有 plugin 執行, #22 binary metadata 經 plugin-binary-meta.sh): pre-flight intent check — 信號 = latest release 比 pin 新（Case E，先問 bump）∨ marketplace drift（含 entry 缺 version / 缺 entry）∨ 30 天內 shell 變更 ∨ plugin 目錄 / marketplace.json 未提交改動 ∨ 未推送 commit 動到它們 ∨ binary 信號（純 shell plugin 的 binary 信號為空）；判定順序 E → C → B → A；全部落空 → abort early (no-op short-circuit)；binary unknown / unreleased → Case B 問")
+TaskCreate(name="idle_cpu_gate", description="Phase 0.4 (#138): 改到會持續執行的東西（MCP、LSP、monitor、背景程式）或它的程式時，推送之前量閒置的 CPU；沒過就停")
 TaskCreate(name="git_state_gate", description="Phase 0.5 (v1.16.0+ #60, #19): preview git status / unpushed commits / divergence；clean start（樹乾淨、0 既有未推送）直接通過（Phase 2 的 commit 由 Phase 2 自己 push）；只有樹上既有未提交 / 未推送 / 分歧時才 AskUserQuestion（abort default）；idd-all unattended → Case B–E auto-abort、Case A 通過")
 TaskCreate(name="detect_changes", description="Phase 1: 確認 plugin + 最近 commits（git status 已由 Phase 0.5 gate）")
 TaskCreate(name="check_external_deps", description="Phase 1.5: 偵測 MCP/CLI 依賴，不同步時 AskUserQuestion")
@@ -858,7 +859,7 @@ echo "→ 回 Phase 0.3 Step 2 重跑（會落到 Case C；Phase 0.5 會問怎�
 
 > 歷史（#22 R2–R11）：曾有「Case E-auto」——unattended 下對專用 pin 來源自動改 pin、commit 並 push。pin 是從 wrapper 的 shell 程式碼靜態讀出的，十一輪驗證每輪都能舉出讀錯的寫法，讀錯的後果是自動推出錯誤的 commit；verify R11 後由使用者決定拿掉。
 
-#### Case C: Sync intent confirmed → 通過 0.3，直接進 0.5
+#### Case C: Sync intent confirmed → 通過 0.3，直接進 0.4
 
 當 `MP_DRIFT=yes` OR `SHELL_RECENT_TOUCHES` 非空 OR `SHELL_DIRTY` 非空 OR `SHELL_UNPUSHED` 非空（與 Step 2 fence 的 `SYNC_CASE=C` 判定同一條）：正常 sync use case，print 簡短摘要後進入 Phase 0.5。
 
@@ -874,6 +875,18 @@ echo "→ 回 Phase 0.3 Step 2 重跑（會落到 Case C；Phase 0.5 會問怎�
 - Sync intent confirmed (Case C) → 繼續 Phase 0.5（0.5 自己有 unattended handler）
 
 設計同 Phase 0.5 Step 4：**需要人裁決的 case** 在 unattended mode 統一走 abort + audit trail；沒有裁決點的 case 通過（Phase 0.5 的 Case A clean start；E' pure behind 是 ff-only 後重測，重測落到哪個 case 就照那個 case）。
+
+---
+
+## Phase 0.4: 閒置的 CPU（#138）
+
+排在 Phase 0.5 前面，因為那裡就可能推送。看這次要送出去的變更（未提交的、未推送的，以及已安裝的版本之後的 commit），有沒有改到 [Plugin 沒人用的時候不用 CPU](../../rules/plugin-idle-cpu.md) 表上的四種東西，或它們啟動的程式：
+
+- 沒有：印 `→ Phase 0.4: nothing that keeps running was changed`，往下。
+- 有：照那份規則逐一量。全部結束碼 0 才往下，印出量到的那一行。
+- 超過，或沒有量到：停下，不推送，把結果給使用者看，由他決定。Unattended 時印 `AUDIT: Phase 0.4 idle CPU: <check-cpu 印出的那一行>`，然後 abort。
+
+binary 有新的 release 時，量那個 release 的執行檔。Phase 1.5 才決定更新 binary 時，由 `mcp-deploy` 量。
 
 ---
 
@@ -2246,6 +2259,7 @@ echo "→ Phase 5 Step 1.9: context removed — this invocation is over"
 ```
 plugin-update report — <PLUGIN_NAME> @ <marketplace> (<mode: attended|unattended>)
 - Phase 0.3: Case <A|B|C|E→bump→C|E→not bumped→C> — drift=<yes|no> recent_touches=<n> dirty=<n> unpushed_here=<n> binary=<…> pinsrc=<…> release_ahead=<…>; <AUDIT: Phase 0.3 … （原樣，可能多行）| —>
+- Phase 0.4: <nothing that keeps running was changed | the line of check-cpu for each program | AUDIT: Phase 0.4 …（原樣）>
 - Phase 0.5: Case <A verified|B|C|D|E|E'→重測> — <push N as-is | commit+push | abort | clean start>
 - Phase 1.5: <no wrapper | binary in sync | binary out of sync → mcp-deploy / cli-upgrade | AUDIT: skipped under unattended (binary out of sync)>
 - Phase 2: <mirrored vX and pushed to <upstream> (verified) | already at HEAD and upstream | abort: Edit 沒落地>

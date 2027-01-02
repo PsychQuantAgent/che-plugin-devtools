@@ -1,6 +1,6 @@
 # 閒置時的 CPU 用量
 
-沒有人要它做事的時候，程式不該用 CPU。這份文件寫標準、理由，以及沒過時怎麼找原因。量測用 `scripts/check-cpu.swift`，單獨檢查用 `mcp-check-cpu`、`cli-check-cpu`、`app-check-cpu`。
+沒有人要它做事的時候，程式不該用 CPU。這份文件寫標準、理由，以及沒過時怎麼找原因。量測用 `scripts/check-cpu.swift`，單獨檢查用 `mcp-check-cpu`、`cli-check-cpu`、`app-check-cpu`。plugin 要量哪些東西，寫在 [rules/plugin-idle-cpu.md](../rules/plugin-idle-cpu.md)。
 
 ## 標準
 

@@ -173,6 +173,7 @@ bash "$HELPER" --dir <版本根目錄> --commit HEAD --name-style v|plugin [--pl
 
 ## 閒置 CPU 與版本：兩條寫 skill 時要守的規則（#119）
 
+- **plugin 在沒人用的時候不用 CPU，這是發布的條件（#138）。** 哪些東西要量、什麼時候量，寫在 `rules/plugin-idle-cpu.md`。會建立、安裝或發布 plugin 的 skill 都連到它，並照著量。
 - **發布的流程一定要量閒置的 CPU。** 新增發布管道時接上 `scripts/check-cpu.swift`，結束碼 2（沒有量到）當成沒過。門檻只寫在 `docs/idle-cpu.md` 與這支程式。
 - **範本不寫依賴的版本，也不寫 SDK 的 API 細節當成事實。** 建立時現查，先讀官方 README 再查版本。`scripts/test-mcp-new-app-template.sh` 會擋下寫死的版本，並用當時最新的套件實際建置 Swift 範本。
 

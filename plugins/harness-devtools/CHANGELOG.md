@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 規則 `rules/plugin-idle-cpu.md`：plugin 在沒人用的時候不用 CPU，是發布的條件。寫明哪四種東西要量、什麼時候量、沒過怎麼辦；還沒有 release 就裝來用的也要量（#138）。
+- `plugin-health` 加總正在執行的 server 用了多少 CPU，列出每份平均超過 0.01% 的（#138）。
+
+### Changed
+
+- `plugin-create`、`mcp-to-plugin`、`plugin-deploy` 會量 plugin 帶的程式閒置時的 CPU，`plugin-update` 在有改到那些程式時也會量。超過或沒有量到時停下，由使用者看過結果再決定（#138）。
+
 ## [3.5.0] - 2027-01-02
 
 ### Added

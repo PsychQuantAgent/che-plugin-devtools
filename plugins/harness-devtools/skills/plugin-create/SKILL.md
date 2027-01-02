@@ -45,6 +45,7 @@ TaskCreate(name="locate_marketplace", description="找到 plugin marketplace rep
 TaskCreate(name="create_directory_structure", description="mkdir plugins/{name}/{.claude-plugin,skills,...}")
 TaskCreate(name="create_plugin_json", description="寫 .claude-plugin/plugin.json")
 TaskCreate(name="create_or_convert_skills", description="New: 建空 skills / Convert: 從 .claude/skills 轉換")
+TaskCreate(name="idle_cpu", description="Step 5.5 (#138): 有會持續執行的程式（MCP、LSP、monitor、背景程式）時量閒置的 CPU，沒過不往下；沒有就寫明沒有")
 TaskCreate(name="generate_claude_md", description="寫 plugin CLAUDE.md 列出所有組件")
 TaskCreate(name="sync_marketplace_json", description="加入 marketplace.json 的 plugins 陣列")
 TaskCreate(name="commit_push", description="git add + commit + push marketplace repo")
@@ -150,6 +151,14 @@ allowed-tools:
 
 {TODO}
 ```
+
+### Step 5.5: 閒置的 CPU（#138）
+
+照 [Plugin 沒人用的時候不用 CPU](../../rules/plugin-idle-cpu.md) 的表，看這個 plugin 有沒有會持續執行的程式：
+
+- 沒有：在回報寫「沒有會持續執行的程式」，往下。
+- 有：逐一量。全部結束碼 0 才往下；超過或沒有量到時停下，照那份規則處理。
+- 有，但程式還沒寫好：在 Step 9 的 issue 加一項「裝起來用之前量閒置的 CPU」，並告訴使用者還沒量。
 
 ### Step 6: Generate CLAUDE.md
 

@@ -58,7 +58,7 @@ bash    plugins/harness-devtools/scripts/test-plugin-binary-meta.sh      # 242
 bash    plugins/harness-devtools/scripts/test-plugin-update-fences.sh    # 490（約 2 分鐘）
 bash    plugins/harness-devtools/scripts/test-release-tag.sh             # 200
 bash    plugins/harness-devtools/scripts/test-deploy-tag-fences.sh       # 178
-bash    plugins/harness-devtools/scripts/test-plugin-health-snippets.sh  # 16（在暫存的 marketplace 上跑 plugin-health Phase 3 的區塊）
+bash    plugins/harness-devtools/scripts/test-plugin-health-snippets.sh  # 19（在暫存的 marketplace 上跑 plugin-health Phase 3 的區塊，用假的 ps 跑 Check 6）
 bash    plugins/doc-guardian/scripts/test-doc-update-config.sh           # 20
 python3 plugins/doc-guardian/scripts/test-validate-changelog.py          # 13
 

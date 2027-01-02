@@ -34,6 +34,7 @@ TaskCreate(name="identify_plugin", description="Step 1: 從 $ARGUMENTS 找 plugi
 TaskCreate(name="preflight_checks", description="Step 2: 跑必要 + 建議項目檢查")
 TaskCreate(name="mcp_binary_check", description="Step 2.5: 若是 MCP plugin，驗證 binary 在 GitHub Release 裡（不在則 BLOCK）")
 TaskCreate(name="readme_freshness_gate", description="Step 2.6: README 是否跟上 plugin.json 版本 / 新工具；minor/major bump stale → BLOCK")
+TaskCreate(name="idle_cpu_gate", description="Step 2.7 (#138): 會持續執行的程式量閒置的 CPU；超過或沒有量到 → BLOCK")
 TaskCreate(name="present_checklist", description="Step 3: 顯示結果，讓使用者決定繼續或修問題")
 TaskCreate(name="fix_issues", description="Step 4: 若使用者選修問題，處理 README/LICENSE/hooks 等")
 TaskCreate(name="version_bump", description="Step 5: 帶 binary 的 plugin 用那個 release 的號碼（#108），其他的 patch/minor/major bump plugin.json + marketplace.json + plugin 目錄下套件自己的版本檔（封閉列舉見 Step 5）")
@@ -77,6 +78,7 @@ PLUGIN_DIR="$MARKETPLACE_ROOT/plugins/$PLUGIN_NAME"
 | 無硬編碼絕對路徑 | grep `/Users/` 等 | 建議 |
 | hooks 用 ${CLAUDE_PLUGIN_ROOT} | grep hooks 中的路徑 | 如有 hooks |
 | **MCP binary 已發布到 release** | 見 Step 2.5 | **MCP plugin 必要** |
+| **閒置時不用 CPU** | 見 Step 2.7 | **有會持續執行的程式時必要** |
 
 ### Step 2.5: MCP Binary Check（MCP plugin 必跑）
 
@@ -300,6 +302,16 @@ binary 對應的獨立 repo（如 `PsychQuant/che-word-mcp`）才是使用者主
 | `plugin-update`（日常）| 三選項，略過 OK（開發過程中 README 落後一版很常見）|
 | `plugin-deploy`（發版）| minor/major bump BLOCK；patch warn（發版 = 對外承諾，文件必須 match）|
 
+### Step 2.7: 閒置的 CPU（#138）
+
+照 [Plugin 沒人用的時候不用 CPU](../../rules/plugin-idle-cpu.md) 的表，找出這個 plugin 會持續執行的程式，逐一量。
+
+- 沒有這種程式：清單寫「沒有會持續執行的程式」。
+- 全部結束碼 0：把印出的那一行寫進清單。
+- 有一個超過，或沒有量到：**BLOCK**。使用者看過結果（用了多少，或為什麼沒有量到）、明說照樣發布時才繼續，並把結果寫進 CHANGELOG。
+
+MCP 的 binary 在 `mcp-deploy` 量過，這裡仍然要量：plugin 不一定走過那個流程，wrapper 啟動的也可能是另一個檔案。要量的是**這次要發布的版本**。wrapper 照 `plugin.json` 的版本下載，那裡的版本還沒改時，直接量那個 release 的執行檔。
+
 ### Step 3: Present Checklist
 
 ```markdown
@@ -311,6 +323,7 @@ binary 對應的獨立 repo（如 `PsychQuant/che-word-mcp`）才是使用者主
 - [x] description ✅
 - [x] version: {version} ✅
 - [x] skills: {count} 個 ✅
+- [x] 閒置 CPU: {check-cpu 印出的那一行，或「沒有會持續執行的程式」} ✅
 
 ### 建議項目
 - [x] README.md ✅
